@@ -5,6 +5,7 @@ import { getDictionary } from '@/i18n/dictionaries'
 import { canAccessCrm, getCrmUser } from '@/app/crm/auth'
 import { CrmShell } from '@/components/crm/CrmShell'
 import { PlatformIntegrations } from '@/components/crm/PlatformIntegrations'
+import { InstagramMirror } from '@/components/crm/InstagramMirror'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,6 +54,9 @@ export default async function CrmIntegrationsPage() {
   return (
     <CrmShell user={user} t={t} active="integrations">
       <PlatformIntegrations t={t} objects={objects} />
+      {/* Отдельный блок ниже: выгрузка публикаций Instagram в Telegram.
+          Существующие интеграции площадок выше не меняются. */}
+      <InstagramMirror />
     </CrmShell>
   )
 }

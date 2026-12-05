@@ -85,4 +85,36 @@ export async function register() {
 
   setTimeout(() => void boardRun(), 120_000)
   setInterval(() => void boardRun(), 60 * 60_000)
+
+  // --- «Instagram → Telegram» (см. src/lib/instagram-service.ts) --------------
+  // Новые публикации включённых аккаунтов Instagram уходят в Telegram-канал.
+  // Проход идемпотентен по mediaId и пропускает историю при первом запуске
+  // (если в карточке аккаунта не включена выгрузка последних N). Выключатель
+  // и канал — в настройках «Instagram → Telegram»; аккаунты-источники —
+  // в коллекции instagram-accounts. В разработке таймер не работает: там
+  // проход запускают кнопкой «Синхронизировать сейчас» в CRM.
+  const { INSTAGRAM_SYNC_INTERVAL_MINUTES } = await import('@/lib/instagram')
+  const instagramRun = async () => {
+    try {
+      const { getPayload } = await import('payload')
+      const config = (await import('@payload-config')).default
+      const { runInstagramSweep } = await import('@/lib/instagram-service')
+      const payload = await getPayload({ config })
+      const result = await runInstagramSweep(payload)
+      if (result.ok && !result.busy && !result.disabled) {
+        console.log(
+          `[instagram] выгрузка в Telegram: отправлено ${result.sent}, пропущено ${result.skipped}, ошибок ${result.errors}`,
+        )
+      } else if (!result.ok && !result.busy && !result.disabled) {
+        console.error('[instagram] выгрузка завершилась с ошибками:', result.error || result.report.join('; '))
+      }
+    } catch (e) {
+      console.error('[instagram] выгрузка не удалась:', e)
+    }
+  }
+
+  // Первый проход — через 2,5 минуты после старта, чтобы не конкурировать с
+  // проверками площадок и новостей; дальше — по расписанию.
+  setTimeout(() => void instagramRun(), 150_000)
+  setInterval(() => void instagramRun(), INSTAGRAM_SYNC_INTERVAL_MINUTES * 60_000)
 }

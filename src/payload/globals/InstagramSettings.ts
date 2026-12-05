@@ -1,0 +1,127 @@
+import type { FieldHook, GlobalConfig } from 'payload'
+
+// «Instagram → Telegram»: общие настройки автоматической выгрузки.
+//
+// Аккаунты-источники лежат в отдельной коллекции instagram-accounts (их может
+// быть несколько: действующая офисная страница и дополнительный @n15.realty).
+// Здесь — выключатель автоматической выгрузки, канал назначения и токен бота.
+//
+// Токен бота — секрет: наружу не отдаём (access.read: false), иначе он утекал
+// бы в ответе /api/globals/instagram-settings в браузер. Сервер читает его
+// через Local API с overrideAccess (см. src/lib/instagram-service.ts). Если
+// токен здесь не задан, сервис берёт бота из «Интеграций площадок»
+// (platform-settings.telegram.token) — существующая привязка не меняется.
+const secretRead = (): false => false
+
+// Пустое поле в админке не должно стирать сохранённый токен: форма не
+// показывает прежнее значение, поэтому при сохранении других полей оно
+// приходит пустым.
+const keepBotTokenIfEmpty: FieldHook = ({ value, originalDoc }) => {
+  if (typeof value === 'string' && value.trim() !== '') return value
+  const current = (originalDoc as { botToken?: string } | undefined)?.botToken
+  return current || value
+}
+
+export const InstagramSettings: GlobalConfig = {
+  slug: 'instagram-settings',
+  label: 'Instagram → Telegram',
+  admin: {
+    group: 'Система',
+    description:
+      'Автоматическая выгрузка новых публикаций Instagram в Telegram через официальный API. Источники (аккаунты Instagram) — в разделе «Аккаунты Instagram». Токен бота не показывается: чтобы не менять его, оставьте поле пустым. Если токен не задан, используется бот из «Интеграций площадок».',
+  },
+  access: {
+    // В настройках лежит токен бота — читать и менять может только администратор
+    read: ({ req: { user } }) => user?.role === 'admin',
+    update: ({ req: { user } }) => user?.role === 'admin',
+  },
+  fields: [
+    {
+      type: 'tabs',
+      tabs: [
+        {
+          label: 'Выгрузка',
+          fields: [
+            {
+              name: 'enabled',
+              type: 'checkbox',
+              label: 'Автоматическая выгрузка включена',
+              defaultValue: false,
+              admin: {
+                description:
+                  'Выключить — сервер перестанет читать Instagram и публиковать новые записи в Telegram. Уже отправленные публикации и журнал останутся.',
+              },
+            },
+            {
+              name: 'destinationChatId',
+              type: 'text',
+              label: 'Канал Telegram',
+              defaultValue: '@nedvizhimost15',
+              admin: {
+                description:
+                  'Куда публиковать новые записи: @имя канала или числовой id вида -100… Бот должен быть администратором канала.',
+              },
+            },
+            {
+              name: 'botMode',
+              type: 'select',
+              label: 'Бот для публикации',
+              defaultValue: 'platform',
+              options: [
+                { label: 'Бот из «Интеграций площадок» (существующая привязка)', value: 'platform' },
+                { label: 'Свой бот (токен ниже)', value: 'own' },
+              ],
+              admin: {
+                description:
+                  '«Платформенный» режим использует уже подключённого бота Telegram и не меняет существующую привязку. «Свой бот» — отдельный токен, например @Nedvizhimost15Bot.',
+              },
+            },
+            {
+              name: 'botToken',
+              type: 'text',
+              label: 'Токен бота',
+              access: { read: secretRead },
+              hooks: { beforeChange: [keepBotTokenIfEmpty] },
+              admin: {
+                autoComplete: 'new-password',
+                description:
+                  'Токен от @BotFather. Если пусто — используется бот из «Интеграций площадок» (platform-settings.telegram.token). Токен не показывается и не возвращается через API.',
+              },
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'botUsername',
+                  type: 'text',
+                  label: 'Бот (по последней проверке)',
+                  admin: { readOnly: true },
+                },
+                {
+                  name: 'destinationTitle',
+                  type: 'text',
+                  label: 'Канал (по последней проверке)',
+                  admin: { readOnly: true },
+                },
+              ],
+            },
+            { name: 'botCheckedAt', type: 'date', label: 'Проверка бота и канала', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+          ],
+        },
+        {
+          label: 'Состояние',
+          fields: [
+            { name: 'lastRunAt', type: 'date', label: 'Последний проход', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+            { name: 'nextRunAt', type: 'date', label: 'Следующий проход', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+            {
+              name: 'lastReport',
+              type: 'textarea',
+              label: 'Отчёт последнего прохода',
+              admin: { readOnly: true, description: 'Построчно: аккаунт — сколько новых публикаций найдено, отправлено, пропущено и что ответил Telegram' },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
