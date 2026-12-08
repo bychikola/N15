@@ -3,6 +3,8 @@ import type { Where } from 'payload'
 import config from '@payload-config'
 import Link from 'next/link'
 import { Header } from '@/components/layout/Header'
+import { BrandLogo } from '@/components/ui/BrandLogo'
+import { BRAND_NAME } from '@/lib/brand'
 import { getDictionary } from '@/i18n/dictionaries'
 import LandingHero from '@/components/home/LandingHero'
 import SearchCategories from '@/components/home/SearchCategories'
@@ -287,8 +289,8 @@ export default async function HomePage({ params, searchParams }: PageProps) {
         )}
         <ContactSection t={t} phone={phone} />
         <footer className="lp-footer">
-          <a className="lp-brand" href="#top">
-            <img src="/logo.png" alt="N15" />
+          <a className="lp-brand" href="#top" aria-label={`${BRAND_NAME} — наверх`}>
+            <BrandLogo loading="lazy" />
             <span className="lp-brand-caption">{t.landing.footerCaption}</span>
           </a>
           <p>

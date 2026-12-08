@@ -88,7 +88,7 @@ export const BoardAds: CollectionConfig = {
         // Автор — обязательное поле, а поля Payload проверяет РАНЬШЕ, чем
         // beforeChange (см. комментарий в Objects.ts): из формы автора ставит
         // маршрут, в админке — текущий пользователь, здесь же считаем вид
-        // автора («Агентство Н15» или «Частное лицо») по его роли.
+        // автора («Агентство N15» или «Частное лицо») по его роли.
         const prev = (originalDoc || {}) as Record<string, unknown>
         const authorRaw = data.author ?? prev.author ?? req.user?.id
         const authorId =
@@ -98,7 +98,7 @@ export const BoardAds: CollectionConfig = {
 
         // Объявление из заявки собственника (source: 'owner'): технически его
         // заводит сотрудник (поле «Автор» обязательное), но на сайте это
-        // «От собственника», а не «Агентство Н15» — роль автора тут ни при
+        // «От собственника», а не «Агентство N15» — роль автора тут ни при
         // чём, поэтому вид автора задаём жёстко (см. BoardAds.source)
         const ownerSource = String(data.source ?? prev.source ?? '') === 'owner'
         if (ownerSource) {
@@ -166,7 +166,7 @@ export const BoardAds: CollectionConfig = {
           // («нужно фото», «нет согласия»), а не превратиться в «Something
           // went wrong» с кодом 500 — объявление правят и из админки Payload
           if (req.user?.role !== 'agent' && req.user?.role !== 'admin') {
-            throw new APIError('Опубликовать объявление может только команда Н15', 403)
+            throw new APIError('Опубликовать объявление может только команда N15', 403)
           }
           const merged = { ...prev, ...data } as BoardAdLike
           const issue = boardPublishIssue(merged)
@@ -432,7 +432,7 @@ export const BoardAds: CollectionConfig = {
                   required: true,
                   admin: {
                     description:
-                      'На сайте номер не публикуется — отдаётся по кнопке. У объявления собственника (Источник: «От собственника») номер не отдаётся вовсе: связь идёт через Н15',
+                      'На сайте номер не публикуется — отдаётся по кнопке. У объявления собственника (Источник: «От собственника») номер не отдаётся вовсе: связь идёт через N15',
                   },
                 },
                 { name: 'email', type: 'email', label: 'Почта' },
@@ -507,7 +507,7 @@ export const BoardAds: CollectionConfig = {
               options: BOARD_AUTHOR_KIND_OPTIONS,
               admin: {
                 readOnly: true,
-                description: 'Считается автоматически по роли автора: сотрудник — «Агентство Н15»',
+                description: 'Считается автоматически по роли автора: сотрудник — «Агентство N15»',
               },
             },
             {

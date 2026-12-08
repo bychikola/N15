@@ -12,7 +12,7 @@ import { reviewPublishIssue, type ReviewLike } from '@/lib/reviews'
  * Действия: publish (опубликовать), reject (отклонить), hide (скрыть),
  * pending (вернуть на проверку).
  *
- * Доступ: команда Н15 (агент и администратор). Публикация проверяет те же
+ * Доступ: команда N15 (агент и администратор). Публикация проверяет те же
  * условия, что и хук коллекции (reviewPublishIssue) — обойти их нельзя ни
  * отсюда, ни из админки Payload.
  */
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const body = (await req.json().catch(() => null)) as
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
     if (note) data.moderationNote = note
 
     // Сессию передаём явно: при overrideAccess Payload не подставляет её сам,
-    // а хук коллекции по req.user проверяет, что публикует именно команда Н15
+    // а хук коллекции по req.user проверяет, что публикует именно команда N15
     type UpdateArgs = Parameters<typeof payload.update>[0]
     await payload.update({
       collection: 'reviews',

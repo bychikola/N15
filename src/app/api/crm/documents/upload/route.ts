@@ -10,7 +10,7 @@ import { PDF_MIME, hasPdfMagic } from '@/lib/document-rules'
  * (коллекция complex-documents, см. src/payload/collections/ComplexDocuments.ts).
  *
  * Отдельный маршрут, а не общий /api/crm/upload: тот принимает только
- * изображения и размечает их знаком «Н15» через хук media (см.
+ * изображения и размечает их знаком «N15» через хук media (см.
  * src/lib/media-marking.ts) — PDF через sharp не проходит, знак на документ
  * не ложится. Здесь файл уходит в хранилище как есть.
  *

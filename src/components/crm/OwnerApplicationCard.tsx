@@ -153,7 +153,7 @@ export const OwnerApplicationCard: FC<Props> = ({ t, row, agents }) => {
   const agentPicked = Number(agent) > 0
   const agentSaved = row.agentId != null && String(row.agentId) === agent
   // Имя сохранённого ответственного берём из списка раздела: у аккаунта
-  // администратора Н15 здесь подпись «Администратор Н15», а в каталоге
+  // администратора N15 здесь подпись «Администратор N15», а в каталоге
   // объектов тот же аккаунт остаётся именем агента («Лана») — см.
   // src/lib/responsible-display.ts
   const savedAgentName = agents.find((a) => a.id === row.agentId)?.name ?? row.agentName
@@ -317,8 +317,8 @@ export const OwnerApplicationCard: FC<Props> = ({ t, row, agents }) => {
 
       {/* Ответственный администратор по заявке: нужен только для объекта
           каталога — по нему маршрутизируются звонки клиентов. Для публикации
-          на доске он не нужен: там покупатель связывается через Н15. Аккаунт
-          администратора Н15 здесь подписан «Администратор Н15»
+          на доске он не нужен: там покупатель связывается через N15. Аккаунт
+          администратора N15 здесь подписан «Администратор N15»
           (см. responsible-display.ts) */}
       <div style={{ border: '1px solid #f0e8da', borderRadius: 10, padding: '12px 14px', marginBottom: 18, background: '#fdfbf7' }}>
         <div style={sectionTitle}>{t.crm.ownAgent}</div>
@@ -515,7 +515,7 @@ export const OwnerApplicationCard: FC<Props> = ({ t, row, agents }) => {
           </button>
         )}
         {/* Публикация на доске: агент не нужен, объект каталога не заводится —
-            объявление выходит от собственника, но с контактом через Н15.
+            объявление выходит от собственника, но с контактом через N15.
             Доступна после ручного подтверждения контакта и только пока
             объявления нет */}
         {!row.boardAdId && (

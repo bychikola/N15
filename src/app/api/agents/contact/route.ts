@@ -3,7 +3,7 @@ import config from '@payload-config'
 import { NextRequest, NextResponse } from 'next/server'
 import { rateLimited, clientIp } from '@/lib/rate-limit'
 import { buildCallRoute, officeWaHref, telHref, waHref, type CallAgent } from '@/lib/call-routing'
-// Объект офиса Н15: владелец — агентство, личного агента нет (см. ниже)
+// Объект офиса N15: владелец — агентство, личного агента нет (см. ниже)
 import { isOfficeOwnership } from '@/lib/object-ownership'
 // Общий номер агентства — только поле «Телефоны» настроек сайта
 import { getPublicSiteSettings } from '@/lib/site-settings'
@@ -15,10 +15,10 @@ import { getPublicSiteSettings } from '@/lib/site-settings'
 // Кнопка «Позвонить» ведёт на личный рабочий мобильный ответственного агента,
 // «WhatsApp» — на его WhatsApp (данные конкретного агента в CRM). По объекту
 // ответственного называет сервер (src/lib/call-routing.ts), а не страница:
-// чужому агенту клиент не попадёт. Общий номер Н15/АТС — отдельный канал:
+// чужому агенту клиент не попадёт. Общий номер N15/АТС — отдельный канал:
 // он остаётся резервным маршрутом, когда у объекта ответственного агента нет.
 //
-// Объект офиса Н15 (ownership=office) личного агента не имеет: для него и
+// Объект офиса N15 (ownership=office) личного агента не имеет: для него и
 // звонок, и WhatsApp ведут на основной контакт офиса — общий номер агентства
 // из настроек сайта (см. src/lib/object-ownership.ts).
 //
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
     // (телефон, WhatsApp) скрыты от посетителей полевой проверкой коллекции
     // agents. Наружу уходят только готовые ссылки кнопок, не сами номера.
     let agent: AgentRow | null = null
-    // Объект офиса Н15: карточка принадлежит агентству, личного агента у неё
+    // Объект офиса N15: карточка принадлежит агентству, личного агента у неё
     // нет — кнопки ведут на основной контакт офиса (см. src/lib/object-ownership.ts)
     let officeObject = false
     if (hasObject) {
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
       agentId: route.agent?.id,
       // true — набран личный мобильный агента, false — общий номер агентства
       personal: route.personal,
-      // true — объект офиса Н15 (без личного агента): обе кнопки ведут на
+      // true — объект офиса N15 (без личного агента): обе кнопки ведут на
       // основной контакт офиса. Пометка для проверок, личных данных не выдаёт
       office: officeRoute || undefined,
     })

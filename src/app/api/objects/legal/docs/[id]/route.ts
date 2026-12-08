@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const payload = await getPayload({ config })
@@ -61,7 +61,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     }
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const payload = await getPayload({ config })

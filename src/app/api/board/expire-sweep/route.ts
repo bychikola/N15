@@ -14,13 +14,13 @@ import { runBoardExpirySweep } from '@/lib/board-service'
  * и чтобы проверить работу задачи в разработке, где таймер не запускается
  * (в dev-режиме фоновая проверка отключена).
  *
- * Доступ: команда Н15 — как у модерации.
+ * Доступ: команда N15 — как у модерации.
  */
 export async function POST() {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const payload = await getPayload({ config })

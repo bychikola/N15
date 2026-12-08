@@ -1,7 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 /**
- * «Парсер рынка» — объявления других площадок, которые агенты Н15 находят и
+ * «Парсер рынка» — объявления других площадок, которые агенты N15 находят и
  * сохраняют для анализа (похожие объекты, дубли наших объектов, история цены).
  * Модуль отдельный и не публикует ничего наружу (см. src/lib/market-parser.ts):
  * записи создаются вручную по ссылке агента либо официальным каналом площадки
@@ -9,7 +9,7 @@ import type { CollectionConfig } from 'payload'
  *
  * Автор объявления (собственник/агент) определяется по достоверным маркерам
  * и по умолчанию неизвестен. Ссылка сохраняется как есть; совпадения с
- * объектами Н15 считаются движком и кладутся в matchedObject/matchPct.
+ * объектами N15 считаются движком и кладутся в matchedObject/matchPct.
  */
 export const MarketListings: CollectionConfig = {
   slug: 'market-listings',
@@ -153,9 +153,9 @@ export const MarketListings: CollectionConfig = {
       name: 'matchedObject',
       type: 'relationship',
       relationTo: 'objects',
-      label: 'Похожий объект Н15',
+      label: 'Похожий объект N15',
       admin: {
-        description: 'Лучшее совпадение с объектами Н15 (≥45%), вычисляется автоматически',
+        description: 'Лучшее совпадение с объектами N15 (≥45%), вычисляется автоматически',
       },
     },
     {
@@ -163,7 +163,7 @@ export const MarketListings: CollectionConfig = {
       type: 'number',
       label: 'Степень совпадения, %',
       admin: {
-        description: '0–100; ≥45 — вероятный дубль объекта Н15, ≥75 — уверенный',
+        description: '0–100; ≥45 — вероятный дубль объекта N15, ≥75 — уверенный',
       },
     },
     {

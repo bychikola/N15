@@ -215,7 +215,7 @@ export default async function BoardAdPage({ params }: PageProps) {
 
               {/* Автор и связь с ним. У обычной подачи телефон отдаётся кнопкой
                   (номер в разметке не выводится); у объявления собственника
-                  номера владельца нет вовсе — связаться с ним помогает Н15
+                  номера владельца нет вовсе — связаться с ним помогает N15
                   (см. BoardOwnerContact и boardShowsPublicPhone) */}
               <aside className="lg:col-span-1">
                 <div className="lg:sticky lg:top-24 border border-[var(--n15-gold)]/20 bg-[var(--n15-black)]/40 p-5">
@@ -236,7 +236,7 @@ export default async function BoardAdPage({ params }: PageProps) {
 
                   {/* Переписка: покупатель пишет автору, ответ приходит
                       в личный кабинет. У объявления собственника посредником
-                      выступает Н15 — подписи под полем говорят про агентство.
+                      выступает N15 — подписи под полем говорят про агентство.
                       Автору своего же объявления писать не предлагаем */}
                   {!ad.viewerIsAuthor && (
                     <div className="mt-4 pt-4 border-t border-[var(--n15-gold)]/15">

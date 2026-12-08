@@ -8,13 +8,13 @@ import { platformSearchLinks, PLATFORM_SPECS, type ObjectLike } from '@/lib/list
  * Поисковые ссылки площадок по адресу объекта — для ручной проверки
  * в блоке «Где размещён объект» карточки CRM (единственный потребитель).
  * Маршрут внутренний: адреса архивных/снятых объектов не должны утекать
- * наружу, поэтому доступ — только команда Н15.
+ * наружу, поэтому доступ — только команда N15.
  */
 export async function GET(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const id = Number(req.nextUrl.searchParams.get('id'))

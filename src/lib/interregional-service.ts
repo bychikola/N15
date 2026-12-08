@@ -69,7 +69,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 /**
  * Индекс опубликованных объектов по городам и населённым пунктам — один запрос
  * на страницу. Полей немного (адрес, категория, сделка), поэтому выгружаем
- * весь список опубликованных: объекты каталога Н15 в базу пишутся по одному, и
+ * весь список опубликованных: объекты каталога N15 в базу пишутся по одному, и
  * на таких объёмах это дешевле, чем запрос на каждый населённый пункт.
  */
 async function publishedObjectRows(payload: Payload): Promise<PublishedObjectRow[]> {
@@ -472,7 +472,7 @@ export async function loadCatalogCityFilter(payload: Payload): Promise<CatalogCi
     const match = matchValues('city', own.flatMap((row) => spellingValues(cityIndex, row.city || row.name)))
     // Строки списка — весь справочник региона, а не только ключевые населённые
     // пункты и те, где уже есть объекты: справочник и есть список мест, где
-    // работает Н15, поэтому заведённый в CRM населённый пункт виден в фильтре
+    // работает N15, поэтому заведённый в CRM населённый пункт виден в фильтре
     // сразу. У пункта без опубликованных объектов счётчика нет (см. PlaceCount)
     const places = own.map((row) => placeOf(row.city || row.name, row.name, 'city'))
     return { key, label, ossetian: false, count: countByMatch(rows, match), match, places }

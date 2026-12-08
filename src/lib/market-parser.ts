@@ -8,7 +8,7 @@
  * страниц Авито/ЦИАН/Домклик/Яндекс запрещён правилами площадок, поэтому
  * здесь его нет (та же позиция, что в listing-check.ts). Автоматика — только
  * детерминированный анализ уже сохранённых данных: определение площадки по
- * ссылке, похожесть на объекты Н15 и на другие записи (дубли), маркеры
+ * ссылке, похожесть на объекты N15 и на другие записи (дубли), маркеры
  * автора, история цены.
  *
  * Файл зависит только от чистого listing-check.ts — работает на сервере
@@ -37,7 +37,7 @@ export const MARKET_PLATFORM_NAMES: Record<string, string> = {
   instagram: 'Instagram',
   ok: 'Одноклассники',
   other: 'Другая площадка',
-  site: 'Сайт Н15',
+  site: 'Сайт N15',
 }
 
 /** Определение площадки по ссылке: справочник listing-check + VK/Telegram/… */
@@ -107,10 +107,10 @@ export const listingAddressKey = (address?: string | null): string =>
   (address || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim()
 
 /**
- * Сравнение объявления с объектом Н15: возвращает степень совпадения
+ * Сравнение объявления с объектом N15: возвращает степень совпадения
  * и совпавшие признаки (обёртка над listingMatch из listing-check).
  * Адрес объявления — строкой: сравнение по пересечению слов; у объектов
- * Н15 адрес структурирован — listingMatch это умеет (см. listing-check).
+ * N15 адрес структурирован — listingMatch это умеет (см. listing-check).
  */
 export function marketListingMatch(
   listing: { address?: string | null; price?: number | null; area?: number | null; rooms?: number | null; photoUrls?: string[] | null },

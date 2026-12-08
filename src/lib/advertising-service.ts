@@ -71,7 +71,7 @@ export interface AdBoardRow {
 export interface AdRequestPhoto {
   id: number
   filename: string
-  /** Ссылка на файл в закрытом хранилище (доступна только команде Н15) */
+  /** Ссылка на файл в закрытом хранилище (доступна только команде N15) */
   url: string
   /** Уменьшенная копия, если Payload её сделал */
   thumbUrl: string

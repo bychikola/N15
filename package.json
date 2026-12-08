@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "brand:build": "node scripts/build-brand.mjs",
     "check:city-filter": "node scripts/check-city-filter.mjs",
     "check:call-routing": "node scripts/check-call-routing.mjs",
     "check:catalog-map": "node scripts/check-catalog-map.mjs",

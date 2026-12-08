@@ -13,14 +13,14 @@ import {
 /**
  * «Парсер рынка» — записи чужих объявлений для анализа рынка (страница
  * CRM /crm/market). Отдельный модуль: он ничего не публикует наружу,
- * только сохраняет ссылки и считает похожесть на объекты Н15.
+ * только сохраняет ссылки и считает похожесть на объекты N15.
  *
  *   GET  /api/market/listings?includeRemoved=1 — список записей
  *   POST /api/market/listings
  *     { action: 'add',    url, title?, address?, price?, area?, rooms?, publishedAt?, authorKind?, note? }
  *         — добавить ссылку; если объявление уже есть (та же ссылка) —
  *           обновить цену/данные и зафиксировать изменение цены в истории
- *     { action: 'recheck', id }  — пересчитать совпадения с объектами Н15
+ *     { action: 'recheck', id }  — пересчитать совпадения с объектами N15
  *     { action: 'remove',  id }  — удалить запись (только администратор)
  *
  * Записи создаются вручную агентом по ссылке или официальным каналом
@@ -30,13 +30,13 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     const payload = await getPayload({ config })
     const includeRemoved = req.nextUrl.searchParams.get('includeRemoved') === '1'
     const listings = await listListings(payload, includeRemoved)
-    // Заголовки автоматически связанных объектов Н15 — карточке не нужно
-    // делать N запросов, чтобы показать «Объект Н15: …»
+    // Заголовки автоматически связанных объектов N15 — карточке не нужно
+    // делать N запросов, чтобы показать «Объект N15: …»
     const linkedIds = [...new Set(listings.map((l) => l.matchedObject).filter((v): v is number | string => v != null))]
     const linkedTitles = new Map<string, string>()
     if (linkedIds.length) {
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     const body = (await req.json().catch(() => null)) as {
       action?: string

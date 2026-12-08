@@ -50,7 +50,7 @@ import {
 async function requireAdmin(): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
   const user = await getCrmUser()
   if (!user || !canAccessCrm(user)) {
-    return { ok: false, response: NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 }) }
+    return { ok: false, response: NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 }) }
   }
   if (user.role !== 'admin') {
     return { ok: false, response: NextResponse.json({ error: 'Источники объектов настраивает администратор' }, { status: 403 }) }

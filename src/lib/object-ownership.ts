@@ -1,10 +1,10 @@
 /**
- * Владелец карточки объекта: личный агент или офис Н15 (поле ownership
+ * Владелец карточки объекта: личный агент или офис N15 (поле ownership
  * коллекции objects).
  *
  * Объект офиса — карточка агентства: личного ответственного агента у неё нет,
  * на публичной странице вместо имени сотрудника показывается агентство
- * («Агентство недвижимости Н15»), а кнопки «Позвонить» и «WhatsApp» ведут на
+ * («Агентство недвижимости N15»), а кнопки «Позвонить» и «WhatsApp» ведут на
  * основной контакт офиса (см. src/lib/call-routing.ts). Кто фактически завёл
  * карточку, администратор видит по полю createdBy.
  *
@@ -15,7 +15,7 @@
  */
 export const OBJECT_OWNERSHIPS = [
   { value: 'agent', label: 'Агент' },
-  { value: 'office', label: 'Офис Н15' },
+  { value: 'office', label: 'Офис N15' },
 ] as const
 
 export type ObjectOwnership = (typeof OBJECT_OWNERSHIPS)[number]['value']
@@ -25,7 +25,7 @@ export const isObjectOwnership = (value: unknown): value is ObjectOwnership =>
   typeof value === 'string' && OBJECT_OWNERSHIPS.some((o) => o.value === value)
 
 /**
- * Объект принадлежит офису Н15: владелец — агентство, а не конкретный агент.
+ * Объект принадлежит офису N15: владелец — агентство, а не конкретный агент.
  * Всё остальное (включая отсутствующее значение у старых карточек) — «Агент».
  */
 export const isOfficeOwnership = (value: unknown): boolean => value === 'office'

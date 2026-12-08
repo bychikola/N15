@@ -4,7 +4,12 @@ import config from '@payload-config'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { canAccessCrm, getCrmUser } from '@/app/crm/auth'
-import { WATERMARK_AVATAR, WATERMARK_PREVIOUS, WATERMARK_VERSION, applyWatermark } from '@/lib/watermark'
+import {
+  WATERMARK_AVATAR,
+  WATERMARK_PREVIOUS_VERSIONS,
+  WATERMARK_VERSION,
+  applyWatermark,
+} from '@/lib/watermark'
 import {
   BACKUP_DIR,
   MASTER_DIR,
@@ -14,6 +19,7 @@ import {
   mediaDir,
   pendingWhere,
   processPhoto,
+  rebrandEnabled,
   restorePhoto,
   type PhotoDoc,
 } from '@/lib/media-marking'
@@ -39,9 +45,12 @@ import {
  *   POST /api/watermark { mode, limit }   — разметка порцией:
  *     mode: 'apply'   — разметить limit фото, ждущих знака (со снятием
  *                       прежних знаков — см. src/lib/watermark-legacy.ts);
- *                       сюда же попадают фото со знаком прошлой версии: знак
- *                       ложится заново из чистого кадра, поэтому подпись под
- *                       монограммой меняется без следа прежней;
+ *                       после WATERMARK_BACKFILL=brand-approved сюда же попадают фото со
+ *                       знаком прошлой версии: знак ложится заново из чистого
+ *                       кадра, поэтому кириллица меняется на N15 без следа
+ *                       прежнего знака; без этой переменной они ждут
+ *                       согласования, а фото без чистого кадра пропускаются —
+ *                       новый знак поверх старого не печатается;
  *     mode: 'repair'  — пересобрать размеры (thumbnail/card/hero) из чистых
  *                       кадров у фото, чьи размеры остались без знака (знак
  *                       ложился только в оригинал, а размеры Payload собирает
@@ -61,7 +70,7 @@ const CHUNK_MAX = 40
 async function adminGate(): Promise<NextResponse | null> {
   const user = await getCrmUser()
   if (!user || !canAccessCrm(user)) {
-    return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+    return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
   }
   if (user.role !== 'admin') {
     return NextResponse.json({ error: 'Массовая разметка фото — только для администратора' }, { status: 403 })
@@ -98,6 +107,15 @@ export async function GET(req: NextRequest) {
       ).docs[0] as PhotoDoc | undefined)
     if (!doc?.filename) return NextResponse.json({ error: 'Фото не найдено' }, { status: 404 })
     const clean = await fs.readFile(path.join(dir, MASTER_DIR, doc.filename)).catch(() => null)
+    // У фото прошлой версии без чистого кадра новый знак лёг бы поверх старого:
+    // показывать такую «примерку» нельзя — она обещает то, чего разметка не
+    // сделает (см. processPhoto)
+    if (!clean && (WATERMARK_PREVIOUS_VERSIONS as readonly number[]).includes(doc.wm ?? -999)) {
+      return NextResponse.json(
+        { error: 'Нет чистого кадра: знак прошлой версии нельзя заменить, не наложив новый поверх старого' },
+        { status: 409 },
+      )
+    }
     const source = clean ?? (await fs.readFile(path.join(dir, doc.filename)).catch(() => null))
     if (!source) return NextResponse.json({ error: 'Файла нет в хранилище' }, { status: 404 })
     const marked = await applyWatermark(source, doc.mimeType || '', doc.filename)
@@ -113,7 +131,13 @@ export async function GET(req: NextRequest) {
     payload.count({ collection: 'media', overrideAccess: true }),
     payload.count({ collection: 'media', where: markedWhere(), overrideAccess: true }),
     payload.find({ collection: 'media', where: pendingWhere(), limit: 0, overrideAccess: true }),
-    payload.count({ collection: 'media', where: { wm: { equals: WATERMARK_PREVIOUS } }, overrideAccess: true }),
+    payload.count({
+      collection: 'media',
+      where: {
+        or: WATERMARK_PREVIOUS_VERSIONS.map((version) => ({ wm: { equals: version } })),
+      },
+      overrideAccess: true,
+    }),
     payload.count({ collection: 'media', where: { wm: { equals: WATERMARK_AVATAR } }, overrideAccess: true }),
     dirStats(path.join(dir, MASTER_DIR)),
     dirStats(path.join(dir, BACKUP_DIR)),
@@ -122,6 +146,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     markVersion: WATERMARK_VERSION,
+    // false — замена прежнего знака ещё не разрешена: previous ждёт согласования
+    rebrand: rebrandEnabled(),
     total: total.totalDocs,
     marked: marked.totalDocs,
     waiting: waiting.totalDocs,

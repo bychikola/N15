@@ -1,0 +1,22 @@
+{
+  "name": "N15",
+  "domain": "n15-realty.ru",
+  "siteUrl": "https://n15-realty.ru",
+  "gold": "#A98544",
+  "logo": {
+    "url": "/brand/logo.png",
+    "width": 1481,
+    "height": 624
+  },
+  "watermark": {
+    "url": "/brand/watermark.png",
+    "version": 4,
+    "widthRatio": 0.24,
+    "minWidth": 48,
+    "opacity": 0.78,
+    "shadowOpacity": 0.26,
+    "shadowBlurRatio": 0.035,
+    "outlineOpacity": 0.55,
+    "outlineWidthRatio": 0.006
+  }
+}

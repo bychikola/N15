@@ -365,7 +365,7 @@ export const CrmDevelopers: FC<Props> = ({ t, complexAdminHref }) => {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      // kind=logo: знак «Н15» на логотип застройщика не накладываем
+      // kind=logo: знак «N15» на логотип застройщика не накладываем
       // (см. src/app/api/crm/upload/route.ts)
       fd.append('kind', 'logo')
       const res = await fetch('/api/crm/upload', { method: 'POST', body: fd, credentials: 'include' })

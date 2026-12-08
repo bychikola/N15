@@ -51,7 +51,7 @@ function PartnerCard({
 /**
  * «Партнёрам» — страница сотрудничества для агентств недвижимости и
  * застройщиков: действующие возможности площадки и кнопка связи с
- * администратором Н15. Отдельный пункт верхнего меню (см. Header).
+ * администратором N15. Отдельный пункт верхнего меню (см. Header).
  */
 export default async function PartnersPage({ params }: PageProps) {
   const { lang } = await params
@@ -92,7 +92,7 @@ export default async function PartnersPage({ params }: PageProps) {
         </SectionWrapper>
 
         {/* Кнопка связи — одна на страницу и ведёт на контакты: там телефоны,
-            почта и форма, через которые отвечает администратор Н15 */}
+            почта и форма, через которые отвечает администратор N15 */}
         <SectionWrapper variant="charcoal">
           <OrnamentBorder cornerOrnament>
             <div className="px-6 py-8 text-center">

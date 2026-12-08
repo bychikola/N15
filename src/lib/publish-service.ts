@@ -42,7 +42,7 @@ import {
 } from './publish-adapters'
 // Общий номер сайта для объявлений — только поле «Телефоны» настроек
 import { getPublicSiteSettings } from './site-settings'
-// Объект офиса Н15: в объявлении площадки вместо имени агента указывается
+// Объект офиса N15: в объявлении площадки вместо имени агента указывается
 // агентство (см. src/lib/object-ownership.ts)
 import { isOfficeOwnership } from './object-ownership'
 
@@ -176,9 +176,9 @@ export async function toPublishObject(
 
   let agentName: string | null = null
   if (isOfficeOwnership(doc.ownership)) {
-    // Объект офиса Н15: личного агента нет, в объявлении указывается агентство
+    // Объект офиса N15: личного агента нет, в объявлении указывается агентство
     // (иначе публикация не прошла бы проверку обязательного поля «Агент»)
-    agentName = 'Агентство недвижимости Н15'
+    agentName = 'Агентство недвижимости N15'
   } else {
     const agentId = docNumber(doc.agent)
     if (agentId != null) {
@@ -189,9 +189,9 @@ export async function toPublishObject(
           depth: 0,
           overrideAccess: true,
         })
-        agentName = ((agent as unknown as { name?: string }).name || '').trim() || 'Агент Н15'
+        agentName = ((agent as unknown as { name?: string }).name || '').trim() || 'Агент N15'
       } catch {
-        agentName = 'Агент Н15' // профиль удалён — объект всё равно закреплён за сотрудником
+        agentName = 'Агент N15' // профиль удалён — объект всё равно закреплён за сотрудником
       }
     }
   }

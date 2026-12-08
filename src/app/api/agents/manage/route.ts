@@ -46,7 +46,7 @@ type AgentBody = {
 async function managerGate(): Promise<NextResponse | null> {
   const user = await getCrmUser()
   if (!user || !canAccessCrm(user)) {
-    return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+    return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
   }
   if (user.role !== 'admin' && !user.canManageAgents) {
     return NextResponse.json(

@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     const body = (await req.json().catch(() => null)) as
       | { objectId?: number | string; cadastralNumber?: unknown; manual?: unknown }

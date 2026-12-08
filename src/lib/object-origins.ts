@@ -10,7 +10,7 @@
  * происхождение остаётся неизвестным.
  */
 export const OBJECT_ORIGINS = [
-  { value: 'n15', label: 'Н15 (свой объект)' },
+  { value: 'n15', label: 'N15 (свой объект)' },
   { value: 'owner', label: 'Собственник' },
   { value: 'nmarket', label: 'NMarket.PRO' },
   { value: 'developer', label: 'Застройщик' },

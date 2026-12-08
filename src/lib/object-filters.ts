@@ -20,14 +20,14 @@ export const OBJECT_STATUS_CODES = ['draft', 'published', 'archived'] as const
 export type ObjectStatusCode = (typeof OBJECT_STATUS_CODES)[number]
 
 /**
- * Особое значение фильтра «ответственный»: объекты офиса Н15 (карточки без
+ * Особое значение фильтра «ответственный»: объекты офиса N15 (карточки без
  * личного агента, см. src/lib/object-ownership.ts). Приходит строкой из того
  * же выпадающего списка, что id агента, но числом не является — поэтому
  * проверяется отдельно, до разбора id.
  */
 export const OBJECT_FILTER_OFFICE = 'office'
 
-/** Выбранные фильтры списка: ответственный (агент / офис Н15) и статус */
+/** Выбранные фильтры списка: ответственный (агент / офис N15) и статус */
 export interface ObjectListFilters {
   /** Ответственный: id агента, 'office' — объекты офиса, '' — все */
   agent: string

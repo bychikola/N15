@@ -503,8 +503,8 @@ a:hover {
   background: var(--n15-green-dark);
 }
 /* Логотип — золотисто-коричневый: на зелёном чуть светлее, иначе темнеет */
-.n15-header img[alt='Н15'],
-.n15-footer img[alt='Н15'] {
+.n15-header img[alt='N15'],
+.n15-footer img[alt='N15'] {
   filter: brightness(1.32);
 }
 
@@ -1232,13 +1232,13 @@ html[data-theme='dark'] .lp-featured .object-card { border: 0; }
 
 /* Блок для собственников: заголовок с пояснением и две зелёные плашки
    (.lp-button, как в герое), каждая раскрывает свой блок — «План продажи»
-   (четыре пункта) или «Условия собственника» (работа Н15; те же тексты,
+   (четыре пункта) или «Условия собственника» (работа N15; те же тексты,
    что на странице /services/owners/vygodnaya-prodazha). Блоки работают
    аккордеоном: открыт только один, повторное нажатие закрывает */
 .lp-owners { width: min(90%, 1050px); margin: 86px auto; }
 .lp-owners-title { max-width: 720px; font-size: clamp(30px, 3.7vw, 51px); }
 .lp-owners-copy { max-width: 620px; margin: 18px 0 30px; color: #777267; font-size: 15px; line-height: 1.75; }
-/* Раскрытый блок плашки: карточки условий и работы Н15 — один размер,
+/* Раскрытый блок плашки: карточки условий и работы N15 — один размер,
    две колонки (на телефоне одна, см. медиазапросы) */
 .lp-owners-panel { margin-top: 27px; }
 .lp-owners-terms, .lp-owners-benefits {
@@ -1357,7 +1357,7 @@ html[data-theme='dark'] .lp-featured .object-card { border: 0; }
 .lp-footer { color: rgba(244, 240, 229, .58); text-transform: uppercase; letter-spacing: .14em; background: var(--n15-green); border-top: 1px solid color-mix(in srgb, var(--n15-green-gold) 30%, transparent); justify-content: space-between; align-items: center; padding: 30px 5vw; font-size: 9px; display: flex; }
 .lp-footer p { margin: 0; line-height: 1.7; }
 .lp-footer .lp-brand { flex-direction: column; display: flex; }
-.lp-footer .lp-brand img { object-fit: contain; object-position: left center; width: 43px; max-height: 31px; display: block; filter: brightness(1.32); }
+.lp-footer .lp-brand img { object-fit: contain; object-position: left center; width: 74px; max-height: 31px; display: block; filter: brightness(1.32); }
 .lp-footer .lp-brand-caption { text-transform: uppercase; letter-spacing: .32em; margin-top: 5px; font-size: 8px; color: #fff; }
 .lp-footer .lp-footer-phone { color: #d7ba8b; white-space: nowrap; font-family: 'New Standard', Georgia, serif; font-weight: 400; font-size: 15px; letter-spacing: .035em; }
 .lp-footer .lp-team-login { color: rgba(244, 240, 229, .55); text-transform: uppercase; letter-spacing: .12em; border-bottom: 1px solid color-mix(in srgb, var(--n15-green-gold) 38%, transparent); padding-bottom: 3px; font-size: 9px; }

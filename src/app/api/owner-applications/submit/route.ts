@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
 
     const sms = await sendSms(
       parsed.data.ownerPhone,
-      `Н15: код подтверждения ${code}. Никому его не сообщайте.`,
+      `N15: код подтверждения ${code}. Никому его не сообщайте.`,
     )
     if (!sms.ok) {
       console.error(`Заявки собственников: SMS не отправлена (${sms.reason || 'причина неизвестна'})`)

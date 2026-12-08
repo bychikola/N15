@@ -2,7 +2,7 @@
 
 // ---------------------------------------------------------------------------
 // Блок «Юридическая экспертиза объекта» в CRM (открывается кнопкой в карточке
-// объекта, см. CrmObjects). Модуль Н15: закрытые документы и закрытый отчёт.
+// объекта, см. CrmObjects). Модуль N15: закрытые документы и закрытый отчёт.
 //
 // Права определяет сервер (маршруты /api/objects/legal/*): документы, выписку
 // ЕГРН, паспорт собственника, отчёт и PDF видит только администратор — у
@@ -454,7 +454,7 @@ export const LegalCheckBlock: FC<{ objectId: number; onClose: () => void; focus?
           <h2 style={{ margin: 0, fontFamily: "'New Standard', Georgia, serif", fontWeight: 400, fontSize: 22 }}>
             Юридическая экспертиза объекта
           </h2>
-          <p style={{ margin: '4px 0 0', color: '#817b70', fontSize: 12 }}>Объект №{objectId} · модуль CRM Н15</p>
+          <p style={{ margin: '4px 0 0', color: '#817b70', fontSize: 12 }}>Объект №{objectId} · модуль CRM N15</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Закрыть" title="Закрыть"
           style={{ border: '1px solid #e1d8ca', borderRadius: 7, background: '#fff', color: '#716b62', padding: '8px 12px', cursor: 'pointer', fontSize: 12 }}>

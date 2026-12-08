@@ -6,7 +6,7 @@ import type { CollectionConfig } from 'payload'
  * общая media, по двум причинам:
  *
  * 1) media принимает только форматы изображений и размечает каждый файл знаком
- *    «Н15» (см. src/lib/media-marking.ts) — PDF через sharp не проходит, знак
+ *    «N15» (см. src/lib/media-marking.ts) — PDF через sharp не проходит, знак
  *    на документ не ложится;
  * 2) файл лежит в подпапке хранилища media (staticDir media/complex-documents):
  *    в docker-compose тому media смонтирован единственным постоянным томом, и

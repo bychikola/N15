@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import type { Dict } from '@/i18n/dictionaries'
 import type { CrmUser } from '@/app/crm/auth'
+import { BrandLogo } from '@/components/ui/BrandLogo'
 
 interface Props {
   user: CrmUser
@@ -136,7 +137,7 @@ export function CrmShell({ user, t, active, children }: Props) {
     <main className="crm-shell">
       <aside className="crm-sidebar">
         <div className="crm-brand">
-          <img className="crm-logo" src="/logo.png" alt="Н15" />
+          <BrandLogo className="crm-logo" />
           <span>{t.crm.sidebarCaption}</span>
         </div>
         <nav className="crm-nav" aria-label="Разделы CRM">

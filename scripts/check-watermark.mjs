@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Проверки водяного знака «Н15» на фотографиях объектов.
+ * Проверки водяного знака N15 на фотографиях объектов.
  *
  * Запуск: node scripts/check-watermark.mjs [адрес сайта] [сколько фото]
  *   По умолчанию — боевой https://n15-realty.ru и 5 фото; локальную сборку
@@ -39,15 +39,24 @@ import sharp from 'sharp'
 
 const BASE = (process.argv[2] || process.env.CHECK_BASE_URL || 'https://n15-realty.ru').replace(/\/+$/, '')
 const COUNT = Math.max(1, Number(process.argv[3]) || 5)
+/** Единый источник бренда: имя, адрес, цвет, версия и параметры знака */
+const BRAND = JSON.parse(readFileSync(new URL('../src/lib/brand.json', import.meta.url), 'utf8'))
 /** Файл знака — тот же, что накладывает сервер (см. src/lib/watermark.ts) */
-const MARK = readFileSync(new URL('../public/img/watermark.png', import.meta.url))
+const MARK = readFileSync(new URL('../public/brand/watermark.png', import.meta.url))
+/**
+ * Прежний кириллический знак с адресом (wm=3): по нему видно, переложила ли
+ * фоновая разметка все фото. После перехода на N15 его на сайте быть не должно.
+ */
+const OLD_CENTER_MARK = readFileSync(new URL('../public/img/watermark-v3.png', import.meta.url))
+/** Старый угловой знак (wm=-1): кириллица с подписью «НЕДВИЖИМОСТЬ» */
+const OLD_CORNER_MARK = readFileSync(new URL('../public/img/watermark-v2.png', import.meta.url))
 
-/** Геометрия и непрозрачности знака — числа из src/lib/watermark.ts */
-const MARK_WIDTH_RATIO = 0.24
-const MARK_MIN_WIDTH = 48
-const MARK_OPACITY = 0.78
-const MARK_SHADOW_OPACITY = 0.26
-const MARK_SHADOW_BLUR_RATIO = 0.035
+/** Геометрия и непрозрачности знака — числа из src/lib/brand.json */
+const MARK_WIDTH_RATIO = BRAND.watermark.widthRatio
+const MARK_MIN_WIDTH = BRAND.watermark.minWidth
+const MARK_OPACITY = BRAND.watermark.opacity
+const MARK_SHADOW_OPACITY = BRAND.watermark.shadowOpacity
+const MARK_SHADOW_BLUR_RATIO = BRAND.watermark.shadowBlurRatio
 /** Паспорт прежнего углового знака — им проверяется угол кадра */
 const OLD_MARK_MARGIN_RATIO = 0.04
 const OLD_MARK_OPACITY = 0.72
@@ -61,6 +70,12 @@ const MIN_FIT = 0.5
  * а пометка в отчёте.
  */
 const CORNER_INTACT = 0.85
+/**
+ * Совпадение, при котором прежний кириллический знак с адресом (wm=3) ещё
+ * стоит по центру. У размеченных им кадров — 0.85–1.0; у нового знака N15
+ * рисунок другой, совпадение заметно ниже.
+ */
+const OLD_CENTER_INTACT = 0.85
 /** Штрихи знака для замера прозрачности: насколько плотные пиксели берём */
 const STROKE_ALPHA = 200
 
@@ -97,17 +112,17 @@ async function markLayer(mark, width, opacity, options = {}) {
 }
 
 /** Знак такого размера, каким его кладёт сервер, и место в кадре */
-async function markModel(width, height, opacity = MARK_OPACITY) {
+async function markModel(mark, width, height, opacity = MARK_OPACITY) {
   const short = Math.min(width, height)
   const markWidth = Math.max(MARK_MIN_WIDTH, Math.round(short * MARK_WIDTH_RATIO))
   const [layer, shadow, mask] = await Promise.all([
-    markLayer(MARK, markWidth, opacity),
-    markLayer(MARK, markWidth, MARK_SHADOW_OPACITY, {
+    markLayer(mark, markWidth, opacity),
+    markLayer(mark, markWidth, MARK_SHADOW_OPACITY, {
       color: [0, 0, 0],
       blur: Math.max(4, Math.round(markWidth * MARK_SHADOW_BLUR_RATIO)),
     }),
     // Маска штрихов: цвет знака и его форма без непрозрачности
-    markLayer(MARK, markWidth, 1),
+    markLayer(mark, markWidth, 1),
   ])
   return { layer, shadow, mask }
 }
@@ -249,18 +264,25 @@ async function check(photo) {
   const { data, info } = await pixels(bytes)
   const errors = []
 
-  const current = await markModel(info.width, info.height)
+  const current = await markModel(MARK, info.width, info.height)
   const center = markPlace(info.width, info.height, current.layer, false)
   const centerFit = fit(data, info, current.layer, current.shadow, center.left, center.top)
 
-  const old = await markModel(info.width, info.height, OLD_MARK_OPACITY)
+  // Прежний знак с адресом (wm=3) лежал там же, по центру: если он ещё на
+  // кадре, новый знак поверх не печатался — фото ждёт оригинал
+  const oldCenter = await markModel(OLD_CENTER_MARK, info.width, info.height)
+  const oldCenterFit = fit(data, info, oldCenter.layer, oldCenter.shadow, center.left, center.top)
+
+  const old = await markModel(OLD_CORNER_MARK, info.width, info.height, OLD_MARK_OPACITY)
   const corner = markPlace(info.width, info.height, old.layer, true)
   const cornerFit = fit(data, info, old.layer, old.shadow, corner.left, corner.top)
 
   const centered = centerFit !== null && centerFit >= MIN_FIT
+  const stillOldCenter = oldCenterFit !== null && oldCenterFit >= OLD_CENTER_INTACT
   const cornered = cornerFit !== null && cornerFit >= CORNER_INTACT
   const cornerTrace = !cornered && cornerFit !== null && cornerFit >= MIN_FIT
-  if (!centered) errors.push('знака по центру кадра нет')
+  if (!centered && !stillOldCenter) errors.push('знака по центру кадра нет')
+  if (stillOldCenter) errors.push('по центру ещё прежний кириллический знак (wm=3), оригинал не найден')
   if (cornered) errors.push('знак стоит в правом нижнем углу (прежнее место)')
 
   // Прозрачность меряется по штрихам знака, поэтому только там, где он вообще
@@ -269,13 +291,13 @@ async function check(photo) {
   const translucent = !alpha || alpha.translucent < alpha.opaque
   if (alpha && !translucent) errors.push('знак закрывает кадр собой (полупрозрачности нет)')
 
-  return { errors, centerFit, cornerFit, cornerTrace, alpha, size: `${info.width}×${info.height}` }
+  return { errors, centerFit, oldCenterFit, cornerFit, cornerTrace, alpha, size: `${info.width}×${info.height}` }
 }
 
 const pct = (v) => (v === null ? 'н/д' : v.toFixed(2))
 
 try {
-  console.log(`Проверка водяного знака «Н15» — ${BASE}\n`)
+  console.log(`Проверка водяного знака N15 — ${BASE}\n`)
   const list = await photos(COUNT)
   if (!list.length) throw new Error('в каталоге нет фотографий')
 
@@ -293,6 +315,7 @@ try {
     if (result.errors.length) bad++
     console.log(`${mark} ${photo.file} (${result.size}, «${photo.object}», id ${photo.id})`)
     console.log(`   центр кадра: совпадение ${pct(result.centerFit)} (нужно ≥ ${MIN_FIT})`)
+    console.log(`   прежний знак по центру: ${pct(result.oldCenterFit)} (ещё лежит — от ${OLD_CENTER_INTACT})`)
     console.log(`   угол кадра:  совпадение ${pct(result.cornerFit)} (целый прежний знак — от ${CORNER_INTACT})`)
     if (result.cornerTrace) console.log('   (в углу слабый след прежнего знака: у этих фото знак ложился дважды, снят один слой)')
     if (result.alpha) {

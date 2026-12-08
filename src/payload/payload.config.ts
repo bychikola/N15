@@ -89,7 +89,7 @@ import { seedInterregional } from '@/lib/interregional-service'
 // Перевод старых объектов на человекочитаемые публичные адреса
 // (см. src/lib/object-slug-backfill.ts)
 import { startObjectSlugBackfill } from '@/lib/object-slug-backfill'
-// Фоновая разметка уже загруженных фото знаком «Н15»
+// Фоновая разметка уже загруженных фото знаком N15
 // (см. src/lib/media-marking-job.ts)
 import { startWatermarkBackfill } from '@/lib/media-marking-job'
 import { SiteSettings } from './globals/SiteSettings'
@@ -126,6 +126,14 @@ export default buildConfig({
     user: Users.slug,
     importMap: {
       baseDir: './src',
+    },
+    // Логотип и значок админки — тот же фирменный файл N15, что на сайте и в
+    // CRM (см. src/lib/brand.json). Без этого Payload рисует свой логотип.
+    components: {
+      graphics: {
+        Logo: './components/admin/BrandLogoGraphic',
+        Icon: './components/admin/BrandIcon',
+      },
     },
   },
   // Секретный маршрут админки (задаётся в .env на сервере; локально — /admin)
@@ -180,10 +188,12 @@ export default buildConfig({
     } catch (e) {
       console.error('[interregional] не удалось заполнить справочник:', e)
     }
-    // Фоновая разметка фотографий знаком «Н15»: снимки, загруженные до
+    // Фоновая разметка фотографий знаком N15: снимки, загруженные до
     // появления разметки, лежат в хранилище без знака. Задача идёт порциями и
     // в фоне, старт приложения её не ждёт (см. src/lib/media-marking-job.ts).
-    // Выключается переменной окружения WATERMARK_BACKFILL=off
+    // WATERMARK_BACKFILL=off останавливает задачу; brand-approved, кроме того,
+    // разрешает замену прежнего знака (образцы ждут согласования, см.
+    // docs/brand-audit.md)
     startWatermarkBackfill(payload)
     // Перевод старых объектов на публичные адреса вида
     // «kvartira-vesennyaya-40m2-a1b2c3»: карточки с прежним служебным slug

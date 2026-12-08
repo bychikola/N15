@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
       overrideAccess: true,
     })
 
-    const sms = await sendSms(phone, `Н15: новый код подтверждения ${code}. Никому его не сообщайте.`)
+    const sms = await sendSms(phone, `N15: новый код подтверждения ${code}. Никому его не сообщайте.`)
     if (!sms.ok) {
       console.error(`Заявки собственников: повторная SMS не отправлена (${sms.reason || 'причина неизвестна'})`)
     }

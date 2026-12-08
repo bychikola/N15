@@ -23,7 +23,7 @@ import { UNIT_STATUSES, isUnitCategory, type UnitCategory } from '@/lib/complex-
  * Данные читаются REST-ом Payload: список — фильтром по комплексу, запись —
  * POST/PATCH в /api/objects. Карточки заводит администратор: раздел ЖК ему и
  * так доступен (см. /crm/developers), а объекты создаются как объекты офиса
- * Н15 (ownership=office) — без личного ответственного агента.
+ * N15 (ownership=office) — без личного ответственного агента.
  */
 
 /** Ссылка на медиа из ответа Payload: объект { id, url } или число-id */
@@ -310,7 +310,7 @@ export const ComplexUnitsEditor: FC<Props> = ({ complexId, developerId, t, onCha
     setUploadError('')
   }
 
-  /** Отправка одного файла в медиахранилище (знак «Н15» ставит хук media) */
+  /** Отправка одного файла в медиахранилище (знак «N15» ставит хук media) */
   const uploadFile = useCallback(async (file: File): Promise<MediaLike | null> => {
     if (!isAllowedPhoto({ name: file.name, type: file.type })) {
       setUploadError(t.crm.mediaUploadBadType)
@@ -409,7 +409,7 @@ export const ComplexUnitsEditor: FC<Props> = ({ complexId, developerId, t, onCha
         // Привязка к ЖК и застройщику (см. validateComplexDeveloper)
         developer: developerId,
         complex: complexId,
-        // Объект офиса Н15: личный ответственный агент не нужен
+        // Объект офиса N15: личный ответственный агент не нужен
         ownership: 'office',
       }
       const res = await fetch(editor.id ? `/api/objects/${editor.id}` : '/api/objects', {

@@ -101,7 +101,7 @@ export default async function CrmPage({ searchParams }: PageProps) {
   const forecastTotal = forecastRows.reduce((acc, r) => acc + r.weighted, 0)
 
   // Подпись метрики объектов: агент видит только свои объекты (см.
-  // objectsWhere выше) — под общую подпись «в базе Н15» это число не подходит
+  // objectsWhere выше) — под общую подпись «в базе N15» это число не подходит
   const objectsMetricLabel = user.role === 'admin' ? t.crm.metricObjects : t.crm.agObjectsTitle
 
   const metrics = [

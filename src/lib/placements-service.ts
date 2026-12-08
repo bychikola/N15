@@ -39,7 +39,7 @@ export interface PlacementItem {
   source?: PlacementSource
   /** Активно / снято / требует проверки */
   status?: PlacementStatus
-  /** Степень совпадения с объектом Н15, % (null — не вычислялась) */
+  /** Степень совпадения с объектом N15, % (null — не вычислялась) */
   match?: number | null
   /** Какие признаки совпали (address, price, …) */
   matchParams?: string[]

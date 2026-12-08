@@ -8,7 +8,7 @@ import type { Dict } from '@/i18n/dictionaries'
  * «Парсер рынка» — отдельная страница CRM (не публикация!): агенты сохраняют
  * ссылки на чужие объявления (Авито, ЦИАН, Домклик, Яндекс, VK, Telegram…),
  * сервер распознаёт площадку, ведёт историю цены и считает похожесть на
- * объекты Н15 (см. src/lib/market-parser.ts и market-service.ts).
+ * объекты N15 (см. src/lib/market-parser.ts и market-service.ts).
  * Автосбора объявлений нет: каждая запись добавлена ссылкой вручную или
  * официальным каналом площадки.
  */
@@ -68,7 +68,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   telegram: 'Telegram',
   instagram: 'Instagram',
   ok: 'Одноклассники',
-  site: 'Сайт Н15',
+  site: 'Сайт N15',
 }
 
 const MATCH_PARAM_LABELS: Record<string, string> = {
@@ -505,7 +505,7 @@ export const MarketParser: FC<{ t: Dict; isAdmin: boolean }> = ({ t, isAdmin }) 
                 ) : null}
               </div>
 
-              {/* Связь с объектом Н15 */}
+              {/* Связь с объектом N15 */}
               {linked && (
                 <div style={{ marginTop: 6, fontSize: 11, color: '#3f6b34' }}>
                   {linked}

@@ -129,7 +129,7 @@ export function pagePath(raw: string | null | undefined): string | null {
   const path = value.split('?')[0].split('#')[0]
   if (!path.startsWith('/') || path.length > 200) return null
   if (isServicePath(path)) return null
-  // Файлы (/sitemap.xml, /logo.png) страницами не считаем
+  // Файлы (/sitemap.xml, /brand/logo.png) страницами не считаем
   if (/\.[a-z0-9]{2,5}$/i.test(path)) return null
   return path
 }

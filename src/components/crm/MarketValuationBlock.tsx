@@ -104,7 +104,7 @@ export const MarketValuationBlock: FC<{
             Оценка по рынку
           </h2>
           <p style={{ margin: '4px 0 0', color: '#817b70', fontSize: 12 }}>
-            {objectTitle ? `${objectTitle} · ` : ''}Объект №{objectId} · внутренний расчёт Н15
+            {objectTitle ? `${objectTitle} · ` : ''}Объект №{objectId} · внутренний расчёт N15
           </p>
         </div>
         <button type="button" onClick={onClose} aria-label="Закрыть" title="Закрыть"
@@ -134,7 +134,7 @@ export const MarketValuationBlock: FC<{
         <p style={{ marginTop: 14, fontSize: 12, color: '#817b70', lineHeight: 1.55 }}>
           Расчёт берёт карточку объекта и фактические объявления из «Парсера рынка»: похожие по адресу,
           площади, комнатам и цене предложения, — и показывает примерный диапазон цены. Аналогов в базе
-          нет — считаем по справочным ставкам Н15 и говорим об этом прямо.
+          нет — считаем по справочным ставкам N15 и говорим об этом прямо.
         </p>
       ) : (
         <>
@@ -160,7 +160,7 @@ export const MarketValuationBlock: FC<{
               {report.perUnit != null && report.unitLabel && (
                 <div>
                   Рыночная ставка с поправками: {formatMoney(report.perUnit)} за {report.unitLabel}
-                  {report.referencePerUnit != null ? ` · справочная Н15: ${formatMoney(report.referencePerUnit)}` : ''}
+                  {report.referencePerUnit != null ? ` · справочная N15: ${formatMoney(report.referencePerUnit)}` : ''}
                 </div>
               )}
               {report.pricePerUnit != null && (
@@ -169,7 +169,7 @@ export const MarketValuationBlock: FC<{
               <div style={{ color: '#8d6b40' }}>
                 Базовая ставка: {report.baseSource === 'listings'
                   ? `по ${report.analoguesCount} фактическим объявлениям рынка`
-                  : 'справочные ставки Н15 (аналогов в базе рынка недостаточно)'}
+                  : 'справочные ставки N15 (аналогов в базе рынка недостаточно)'}
               </div>
               <div>{report.method}</div>
             </div>

@@ -34,7 +34,7 @@ export const SiteSettings: GlobalConfig = {
       name: 'siteName',
       type: 'text',
       label: 'Название сайта',
-      defaultValue: 'Н15',
+      defaultValue: 'N15',
     },
     {
       name: 'logo',
@@ -74,7 +74,7 @@ export const SiteSettings: GlobalConfig = {
       name: 'defaultMetaTitle',
       type: 'text',
       label: 'SEO: Заголовок по умолчанию',
-      defaultValue: 'Н15 — Агентство недвижимости',
+      defaultValue: 'N15 — Агентство недвижимости',
     },
     {
       name: 'defaultMetaDescription',
@@ -123,7 +123,7 @@ export const SiteSettings: GlobalConfig = {
           label: 'Описание под заголовком',
           admin: { description: 'Перенос строки разделяет текст на абзацы' },
           defaultValue:
-            'Н15 — новое агентство недвижимости с командой специалистов, которые более 10 лет работают на рынке недвижимости и знают особенности Северной Осетии.\n' +
+            'N15 — новое агентство недвижимости с командой специалистов, которые более 10 лет работают на рынке недвижимости и знают особенности Северной Осетии.\n' +
             'Мы сопровождаем клиентов при покупке, продаже и аренде квартир, частных домов, земельных участков и коммерческой недвижимости.',
         },
         {
@@ -138,7 +138,7 @@ export const SiteSettings: GlobalConfig = {
           // агентства — оно новое), имя и специализация. Цифр по сделкам нет
           defaultValue: [
             { value: '10+ лет', label: 'Опыт команды' },
-            { value: 'Н15', label: 'Новое имя' },
+            { value: 'N15', label: 'Новое имя' },
             { value: 'Северная Осетия', label: 'Наша специализация' },
           ],
         },

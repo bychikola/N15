@@ -28,7 +28,7 @@ export interface AgentOption {
   /**
    * Ключ строки списка, если у одного профиля агента их несколько. Так у
    * карточки объекта рядом с именем агента может стоять вариант «Администратор
-   * Н15» — тот же сотрудник, другая подпись (см. src/lib/responsible-display.ts).
+   * N15» — тот же сотрудник, другая подпись (см. src/lib/responsible-display.ts).
    * Значение поля — этот ключ; по умолчанию id агента строкой. Связь в базе всё
    * равно остаётся id профиля: карточка переводит ключ в id при сохранении.
    */
@@ -75,7 +75,7 @@ export const AgentPicker: FC<Props> = ({ t, agents, value, onChange }) => {
   const selected = agents.find((a) => (a.key ?? String(a.id)) === value)
   const q = norm(query)
   // Строки списка: «—» (снять выбор) и подходящие под поиск варианты — их
-  // ключом (id агента строкой, а у «Администратора Н15» — особым ключом)
+  // ключом (id агента строкой, а у «Администратора N15» — особым ключом)
   const items: Row[] = agents
     .filter((a) => !q || norm(a.name).includes(q) || norm(a.position || '').includes(q))
     .map((a) => ({ value: a.key ?? String(a.id), name: a.name, position: a.position }))

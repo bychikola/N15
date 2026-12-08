@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import type { FC } from 'react'
 import { OrnamentDivider } from '@/components/ui/OrnamentDivider'
+import { BrandLogo } from '@/components/ui/BrandLogo'
+import { BRAND_NAME } from '@/lib/brand'
 import { MusicCredit } from '@/components/layout/MusicPlayer'
 import { CookieSettingsButton } from '@/components/legal/CookieConsent'
 import { useI18n } from '@/i18n/i18n-provider'
@@ -57,14 +59,8 @@ export const Footer: FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-[1.6fr_1fr] lg:grid-cols-[1.6fr_1fr_1fr] gap-x-14 gap-y-12 items-start">
           {/* Блок N15: описание агентства, девиз и строка о работе */}
           <div className="min-w-0">
-            <a href={`/${lang}`} className="inline-flex" aria-label="N15 — на главную">
-              <img
-                src="/logo.png"
-                alt="N15"
-                width={48}
-                height={32}
-                className="h-9 w-auto"
-              />
+            <a href={`/${lang}`} className="inline-flex" aria-label={`${BRAND_NAME} — на главную`}>
+              <BrandLogo className="h-9 w-auto" loading="lazy" />
             </a>
             <p className="mt-6 text-lg leading-relaxed text-[var(--n15-white)]">
               {t.footer.brandTagline}

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     const objectId = Number(req.nextUrl.searchParams.get('objectId') || 0)
     if (!Number.isFinite(objectId) || objectId <= 0) {

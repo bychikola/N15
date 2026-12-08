@@ -76,7 +76,7 @@ export const Reviews: CollectionConfig = {
         const nextStatus = typeof data.status === 'string' ? data.status : prev.status
         if (nextStatus === 'published' && prev.status !== 'published') {
           if (req.user?.role !== 'agent' && req.user?.role !== 'admin') {
-            throw new APIError('Опубликовать отзыв может только команда Н15', 403)
+            throw new APIError('Опубликовать отзыв может только команда N15', 403)
           }
           const merged = { ...prev, ...data } as ReviewLike
           const issue = reviewPublishIssue(merged)

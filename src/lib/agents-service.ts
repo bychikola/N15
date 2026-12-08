@@ -147,7 +147,7 @@ function cardOf(doc: Record<string, unknown>, counts: Record<AgentObjectBucket, 
     // посетителям и клиентам раздел не отдаётся вовсе
     phone: str(doc.phone),
     // Контакты заполняем для формы правки: раздел «Агенты» открыт только
-    // команде Н15, тем же людям, кто видит эти поля в админке
+    // команде N15, тем же людям, кто видит эти поля в админке
     email: str(doc.email),
     telegram: str(doc.telegram),
     whatsapp: str(doc.whatsapp),

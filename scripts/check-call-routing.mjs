@@ -18,7 +18,7 @@
  *    агенту: номер в ответе принадлежит именно ответственному агенту объекта.
  * 3. Объект без ответственного агента: маршрут уходит на общий номер
  *    (source=reserve) — это отдельный канал, а не подмена личного номера.
- *    Сюда же относятся объекты офиса Н15 (ownership=office): у них личного
+ *    Сюда же относятся объекты офиса N15 (ownership=office): у них личного
  *    агента нет по замыслу, и обе кнопки — «Позвонить» и «WhatsApp» — ведут
  *    на основной контакт офиса (см. src/lib/object-ownership.ts).
  * 4. Контакты каждого активного агента (?id=<agentId>): телефон из профиля
@@ -194,7 +194,7 @@ async function main() {
   console.log('\nМаршрут по объекту (личный контакт ответственного агента):')
   const links = []
   const withAgent = objects.filter((o) => agentIdOf(o) !== null)
-  // Объекты делим надвое: объекты офиса Н15 (ownership=office) агента не имеют
+  // Объекты делим надвое: объекты офиса N15 (ownership=office) агента не имеют
   // по замыслу — звонок и WhatsApp у них всегда на контакт офиса, даже если в
   // старых данных остался прежний ответственный; остальные карточки без
   // личного агента стоит назначить (см. src/lib/object-ownership.ts)
@@ -257,28 +257,28 @@ async function main() {
   // не годится (у него нет карточки на сайте)
   if (reserve && withoutAgent.length) links.push({ label: `#${reserveProbe.id} «${reserveProbe.title}» (без агента)`, route: reserve })
 
-  // 3б. Объекты офиса Н15: личного агента нет, обе кнопки — на контакт офиса
-  console.log('\nОбъекты офиса Н15 (звонок и WhatsApp — на основной контакт офиса):')
-  if (!officeObjects.length) console.log('  • объектов офиса Н15 среди опубликованных нет')
+  // 3б. Объекты офиса N15: личного агента нет, обе кнопки — на контакт офиса
+  console.log('\nОбъекты офиса N15 (звонок и WhatsApp — на основной контакт офиса):')
+  if (!officeObjects.length) console.log('  • объектов офиса N15 среди опубликованных нет')
   else {
     let officeFails = 0
     for (const object of officeObjects) {
       const route = await routeOf(`/api/agents/contact?object=${object.id}`)
       if (!route) {
-        bad(`#${object.id} «${object.title}» (офис Н15): маршрут не ответил`, 'ожидается 200 с контактом офиса')
+        bad(`#${object.id} «${object.title}» (офис N15): маршрут не ответил`, 'ожидается 200 с контактом офиса')
         officeFails += 1
       } else if (digits(route.tel) !== commonDigits) {
-        bad(`#${object.id} «${object.title}» (офис Н15): «Позвонить» ведёт на ${route.tel ?? 'ничего'}`, `ожидался общий номер офиса ${commonDigits}`)
+        bad(`#${object.id} «${object.title}» (офис N15): «Позвонить» ведёт на ${route.tel ?? 'ничего'}`, `ожидался общий номер офиса ${commonDigits}`)
         officeFails += 1
       } else if (route.wa && digits(route.wa) !== commonDigits) {
-        bad(`#${object.id} «${object.title}» (офис Н15): «WhatsApp» ведёт на ${route.wa}`, `ожидался общий номер офиса ${commonDigits}`)
+        bad(`#${object.id} «${object.title}» (офис N15): «WhatsApp» ведёт на ${route.wa}`, `ожидался общий номер офиса ${commonDigits}`)
         officeFails += 1
       } else {
-        ok(`#${object.id} «${object.title}» → офис Н15`, 'обе кнопки ведут на общий контакт агентства')
+        ok(`#${object.id} «${object.title}» → офис N15`, 'обе кнопки ведут на общий контакт агентства')
       }
-      links.push({ label: `#${object.id} «${object.title}» (офис Н15)`, route })
+      links.push({ label: `#${object.id} «${object.title}» (офис N15)`, route })
     }
-    if (!officeFails) console.log(`  • объектов офиса Н15 проверено: ${officeObjects.length}`)
+    if (!officeFails) console.log(`  • объектов офиса N15 проверено: ${officeObjects.length}`)
   }
 
   // 4. Контакты каждого активного агента: сверка с базой, если она доступна
@@ -322,10 +322,10 @@ async function main() {
   }
 
   // 5. Объекты без ответственного агента — их назначают в CRM. Объекты офиса
-  // Н15 сюда не попадают: агент им не нужен, звонки идут на контакт офиса
+  // N15 сюда не попадают: агент им не нужен, звонки идут на контакт офиса
   console.log('\nОбъекты без ответственного агента (назначить в CRM):')
   if (officeObjects.length) {
-    console.log(`  • объекты офиса Н15 (агент не требуется): ${officeObjects.length}`)
+    console.log(`  • объекты офиса N15 (агент не требуется): ${officeObjects.length}`)
   }
   if (!withoutAgent.length) ok('таких объектов нет', 'у всех опубликованных карточек есть ответственный агент')
   else {

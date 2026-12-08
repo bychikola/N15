@@ -6,7 +6,7 @@ import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, Payload, Pa
 
 import {
   WATERMARK_AVATAR,
-  WATERMARK_PREVIOUS,
+  WATERMARK_PREVIOUS_VERSIONS,
   WATERMARK_REDO,
   WATERMARK_VERSION,
   applyWatermark,
@@ -17,13 +17,12 @@ import {
 import { legacyErasFor, stripLegacyMarks, type LegacyEra } from './watermark-legacy'
 
 /**
- * Разметка фотографий объектов: знак «Н15» ложится в сам файл — и в публичный
+ * Разметка фотографий объектов: знак N15 ложится в сам файл — и в публичный
  * оригинал, и в каждый размер, — а чистый кадр остаётся в закрытой папке.
  *
  * Знак нельзя наложить один раз на оригинал и надеяться, что он доедет до
- * сайта: Payload при загрузке собирает из оригинала размеры (thumbnail, card,
- * hero) кадрированием по фокусной точке, и у вертикального кадра от фото
- * остаётся середина — знак в углу оригинала в размер просто не попадает.
+ * сайта: Payload при загрузке собирает размеры (thumbnail, card, hero) из
+ * оригинала кадрированием по фокусной точке, и размеры остались бы без знака.
  * Поэтому размечается каждый файл, который видит посетитель:
  *
  *   media/<файл>             — публичный оригинал (полноразмерное фото), знак;
@@ -41,8 +40,9 @@ import { legacyErasFor, stripLegacyMarks, type LegacyEra } from './watermark-leg
  * чистый кадр не заводится — в снятом кадре остался след прежней разметки.
  *
  * Смена рисунка знака — такая же разметка: поле wm хранит версию знака, и фото
- * с прошлой версией (WATERMARK_PREVIOUS) очередь берёт наравне с неразмеченными
- * (см. pendingWhere). Знак ложится из чистого кадра, поэтому подпись на нём
+ * с прошлой версией (WATERMARK_PREVIOUS_VERSIONS) очередь берёт наравне с
+ * неразмеченными, но только после согласования образцов (см. pendingWhere и
+ * rebrandEnabled). Знак ложится из чистого кадра, поэтому подпись на нём
  * меняется целиком, без следов прежней.
  *
  * Один и тот же путь разметки работает для всех загрузок: хук коллекции media
@@ -150,17 +150,30 @@ export function sizeTarget(
 }
 
 /**
+ * Разрешена ли массовая замена прежнего знака на латинский N15. Пока заказчик
+ * не согласовал образцы (docs/brand-samples), трогать 1662 уже размеченных
+ * фото нельзя: замена включается только явным WATERMARK_BACKFILL=brand-approved в среде.
+ * Пустое значение и off оставляют прежний знак на месте; фото без знака при
+ * этом размечаются как обычно.
+ */
+export function rebrandEnabled(): boolean {
+  return process.env.WATERMARK_BACKFILL === 'brand-approved'
+}
+
+/**
  * Фото, ждущие разметки: нашего знака на них нет, знак на них прошлой версии
- * (WATERMARK_PREVIOUS — сменился рисунок, подпись под монограммой) или его
- * нужно переложить заново (WATERMARK_REDO — знак в прежнем, угловом месте).
+ * (WATERMARK_PREVIOUS_VERSIONS — сменился рисунок, вместо кириллицы латинские
+ * литеры N15; только после согласования, см. rebrandEnabled) или его нужно
+ * переложить заново (WATERMARK_REDO — знак в прежнем, угловом месте).
  * Портреты — отдельная версия wm=1, их разметка не берёт.
  */
 export function pendingWhere(): Where {
+  const versions = rebrandEnabled() ? WATERMARK_PREVIOUS_VERSIONS : []
   return {
     or: [
       { wm: { equals: 0 } },
       { wm: { exists: false } },
-      { wm: { equals: WATERMARK_PREVIOUS } },
+      ...versions.map((version) => ({ wm: { equals: version } })),
       { wm: { equals: WATERMARK_REDO } },
     ],
   }
@@ -404,26 +417,67 @@ export async function processPhoto(options: ProcessOptions): Promise<PhotoOutcom
   const publicPath = path.join(dir, file)
   const masterPath = path.join(dir, MASTER_DIR, file)
 
+  /**
+   * Файл только что загружен в этой операции (или заменён в админке): на нём
+   * прежнего знака быть не может, даже если документ старый и wm хранит версию
+   * прошлого файла. Такой кадр годится в чистые без поиска мастера.
+   */
+  const fresh = !!req?.file
+
   const observed = await readFileOrNull(publicPath)
   if (!observed) return { status: 'missing', file, stripped: none, sizes: 0, reason: 'файла нет в хранилище' }
+
+  /**
+   * Фото размечено прошлой версией знака. Такому кадру нужен чистый оригинал:
+   * без него новый знак лёг бы поверх старого — двойной отпечаток, который
+   * требование запрещает. Лучше пропустить фото и показать его в отчёте, чем
+   * испортить кадр.
+   */
+  const previousBrand =
+    !fresh && (WATERMARK_PREVIOUS_VERSIONS as readonly number[]).includes(doc.wm ?? -999)
+
+  // Страховка на случай прямого вызова в обход очереди: без явного согласования
+  // прежний знак не заменяем даже при готовом чистом кадре.
+  if (previousBrand && !rebrandEnabled()) {
+    return {
+      status: 'failed',
+      file,
+      stripped: none,
+      sizes: 0,
+      reason: 'замена прежнего знака не разрешена (нужно WATERMARK_BACKFILL=brand-approved)',
+    }
+  }
 
   // Знак нужно переложить заново (WATERMARK_REDO) — фото размечено прежним
   // знаком, и чистого кадра для него нет. Прежний знак снимаем тем же слоем,
   // каким он положен: второй знак поверх первого выглядел бы двойным, а в
   // кропе плитки их было бы видно сразу два.
-  if (doc.wm === WATERMARK_REDO) {
+  if (doc.wm === WATERMARK_REDO && !fresh) {
     return await markOverPrevious(payload, doc, observed, req, await previousLayersIn(observed))
   }
 
   // Чистый кадр: свой мастер, копия прошлой разметки или сам файл (с него тогда
   // снимаем прежний знак — окна версий знака известны по дате загрузки)
-  let master = await readFileOrNull(masterPath)
+  let master = fresh ? null : await readFileOrNull(masterPath)
   const reused = !!master
   let copied = false
   const stripped: StrippedMark[] = []
   if (!master) {
-    const copy = await readFileOrNull(path.join(dir, BACKUP_DIR, file))
+    const copy = fresh ? null : await readFileOrNull(path.join(dir, BACKUP_DIR, file))
     copied = !!copy
+    // Прошлая версия знака на публичном файле, а чистого кадра нет: снимать
+    // знак с пережатого файла нельзя — новый лёг бы поверх остатка старого.
+    // Такие фото остаются в отчёте как «нет оригинала», пока оригинал не
+    // восстановят из резервной копии.
+    if (!copy && previousBrand) {
+      return {
+        status: 'failed',
+        file,
+        stripped: none,
+        sizes: 0,
+        reason: 'нет чистого кадра — знак прошлой версии не заменён, чтобы не наложить новый поверх старого',
+      }
+    }
     master = copy ?? observed
     if (legacy) {
       const eras = legacyErasFor(doc.createdAt ?? undefined)
@@ -451,13 +505,20 @@ export async function processPhoto(options: ProcessOptions): Promise<PhotoOutcom
   }
 
   // Чистый кадр — в закрытую папку, до разметки: если разметка сорвётся,
-  // повторный запуск продолжит с чистого кадра (файл уже есть — не трогаем)
+  // повторный запуск продолжит с чистого кадра. Обычно файл уже есть — не
+  // трогаем; заменённый в админке файл перезаписывает прежний мастер целиком.
   if (!reused) {
     try {
       await fs.mkdir(path.dirname(masterPath), { recursive: true })
-      await fs.writeFile(masterPath, master, { flag: 'wx' }).catch((e: NodeJS.ErrnoException) => {
-        if (e.code !== 'EEXIST') throw e
-      })
+      if (fresh) {
+        const tmp = `${masterPath}.tmp-${process.pid}`
+        await fs.writeFile(tmp, master)
+        await fs.rename(tmp, masterPath)
+      } else {
+        await fs.writeFile(masterPath, master, { flag: 'wx' }).catch((e: NodeJS.ErrnoException) => {
+          if (e.code !== 'EEXIST') throw e
+        })
+      }
     } catch (e) {
       console.error('media-marking: не удалось сохранить чистый кадр', file, e)
       return { status: 'failed', file, stripped, sizes: 0, reason: 'чистый кадр не сохранился' }
@@ -560,7 +621,9 @@ function focalOf(doc: Record<string, unknown> | undefined, key: 'focalX' | 'foca
  * Хук media beforeChange: смена фокусной точки кадра. Payload пересобирает
  * файлы из размеченного оригинала — знак в новом кропе может остаться за
  * кадром, поэтому помечаем фото как ждущее разметки: фоновая задача соберёт
- * размеры заново из чистого кадра с новым кропом.
+ * размеры заново из чистого кадра с новым кропом. Исключение — фото с прежним
+ * кириллическим знаком: их версия не сбрасывается, иначе замена обошла бы
+ * согласование (см. rebrandEnabled).
  */
 export const mediaFocalChange: CollectionBeforeChangeHook = ({ data, originalDoc, operation }) => {
   if (operation !== 'update' || !data || !originalDoc) return data
@@ -570,6 +633,14 @@ export const mediaFocalChange: CollectionBeforeChangeHook = ({ data, originalDoc
     focalOf(current, 'focalX') !== focalOf(originalDoc, 'focalX') ||
     focalOf(current, 'focalY') !== focalOf(originalDoc, 'focalY')
   if (!moved) return data
+  // Прежний знак не выдаём за «неразмеченное» фото: сброс wm в 0 обошёл бы
+  // согласование и позволил бы напечатать новый знак поверх старого. Версию
+  // оставляем — после WATERMARK_BACKFILL=brand-approved очередь возьмёт фото сама.
+  const originalWm = Number(originalDoc.wm)
+  if ((WATERMARK_PREVIOUS_VERSIONS as readonly number[]).includes(originalWm)) {
+    current.wm = originalWm
+    return data
+  }
   current.wm = 0
   return data
 }

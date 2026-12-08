@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     if (user.role !== 'admin') {
       return NextResponse.json({ error: 'Рекламой управляет администратор' }, { status: 403 })

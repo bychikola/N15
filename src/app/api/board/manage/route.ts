@@ -14,7 +14,7 @@ import { BOARD_RENEW_DAYS, boardPublishIssue, type BoardAdLike } from '@/lib/boa
  * Действия: publish (опубликовать), clarify (нужны уточнения), reject
  * (отклонить), unpublish (снять с публикации), renew (продлить срок).
  *
- * Доступ: команда Н15 (агент и администратор) — раздел CRM открыт всей команде,
+ * Доступ: команда N15 (агент и администратор) — раздел CRM открыт всей команде,
  * и объявлений со временем будет много: очередь не должна зависеть от одного
  * человека. Сузить до администратора — одна строка здесь.
  *
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
 
     const body = (await req.json().catch(() => null)) as

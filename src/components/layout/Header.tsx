@@ -10,6 +10,8 @@ import { MusicPlayer } from '@/components/layout/MusicPlayer'
 import CabinetBadge from '@/components/layout/CabinetBadge'
 import MortgageCalculator from '@/components/layout/MortgageCalculator'
 import { SiteSearch } from '@/components/layout/SiteSearch'
+import { BrandLogo } from '@/components/ui/BrandLogo'
+import { BRAND_NAME } from '@/lib/brand'
 import { reachGoal } from '@/lib/metrika'
 // Общий номер агентства — один на весь сайт: та же ссылка, что у кнопки
 // «Позвонить» в карточке объекта, когда номер агента клиенту не показывается
@@ -424,15 +426,9 @@ export const Header: FC = () => {
     // кремовый текст и светлое золото вместо тёмного фирменного золота
     <header className="n15-header fixed top-0 left-0 right-0 z-50 bg-[var(--n15-black)]/80 backdrop-blur-md border-b border-[var(--n15-gold)]/10">
       <div className="n15-container flex items-center justify-between h-20">
-        {/* Logo */}
-        <Link href={`/${lang}`} className="flex items-center group" aria-label="N15 — на главную">
-          <img
-            src="/logo.png"
-            alt="N15"
-            width={54}
-            height={36}
-            className="h-9 w-auto transition-transform duration-500 group-hover:scale-105"
-          />
+        {/* Логотип N15 — единый файл из src/lib/brand.json (см. BrandLogo) */}
+        <Link href={`/${lang}`} className="flex items-center group" aria-label={`${BRAND_NAME} — на главную`}>
+          <BrandLogo className="h-9 w-auto transition-transform duration-500 group-hover:scale-105" />
         </Link>
 
         {/* Desktop nav: только пункты меню — кнопки, переключатели языка и

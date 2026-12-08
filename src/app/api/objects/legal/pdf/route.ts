@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getCrmUser()
     if (!user || !canAccessCrm(user)) {
-      return NextResponse.json({ error: 'Доступ только для команды Н15' }, { status: 403 })
+      return NextResponse.json({ error: 'Доступ только для команды N15' }, { status: 403 })
     }
     const actor = { id: user.id, name: user.name, email: user.email, role: user.role }
     if (!canReadLegalReport(actor)) {

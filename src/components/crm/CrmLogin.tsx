@@ -4,6 +4,7 @@ import { useState, type FC } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Dict } from '@/i18n/dictionaries'
+import { BrandLogo } from '@/components/ui/BrandLogo'
 
 export const CrmLogin: FC<{ t: Dict }> = ({ t }) => {
   const router = useRouter()
@@ -43,7 +44,7 @@ export const CrmLogin: FC<{ t: Dict }> = ({ t }) => {
     <main className="crm-login">
       <section className="crm-login-card">
         <div className="crm-login-brand">
-          <img className="crm-logo large" src="/logo.png" alt="Н15" />
+          <BrandLogo className="crm-logo large" />
           <span>CRM</span>
         </div>
         <p className="crm-login-kicker">{t.crm.loginKicker}</p>

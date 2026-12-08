@@ -57,7 +57,7 @@ export interface AdContractData {
   /** Когда даны согласия и какую редакцию оферты человек принял */
   consentAt?: string | null
   offerVersion?: string | null
-  /** Кто сформировал договор (сотрудник Н15) */
+  /** Кто сформировал договор (сотрудник N15) */
   manager?: string | null
 }
 

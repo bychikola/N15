@@ -1,7 +1,7 @@
 /**
  * «Парсер рынка» — payload-обёртка над чистым движком market-parser.ts.
  * Живёт записи объявлений (market-listings), считает совпадения с объектами
- * Н15, ведёт историю цены и предупреждает о дублях записей. Ничего не
+ * N15, ведёт историю цены и предупреждает о дублях записей. Ничего не
  * публикует наружу — это отдельный от publishing.ts модуль.
  *
  * Официальный канал площадки (API/фид) подключается позже по договору;
@@ -22,7 +22,7 @@ import {
   type PriceChange,
 } from './market-parser'
 
-/** Степень совпадения, с которой автоматически связываем объявление с объектом Н15 */
+/** Степень совпадения, с которой автоматически связываем объявление с объектом N15 */
 export const AUTO_LINK_MATCH = 75
 
 /** Нижняя граница отчёта: слабее — не показываем (шум) */
@@ -67,7 +67,7 @@ const asHistory = (doc: MarketListingDoc): PriceChange[] =>
     .filter((e) => e && typeof e.price === 'number')
     .map((e) => ({ at: e.at || new Date(0).toISOString(), price: e.price as number }))
 
-/** Совпадение с объектом Н15 для отчёта */
+/** Совпадение с объектом N15 для отчёта */
 export interface MarketRow {
   objectId: number
   match: number
@@ -86,12 +86,12 @@ export interface AddListingResult {
   urlDuplicates: { id: number | string; url: string }[]
   /** Возможные дубли по содержанию (адрес+цена) на других площадках */
   contentDuplicates: { id: number | string; url: string; score: number }[]
-  /** Свежий отчёт по похожести на объекты Н15 (сильные первыми) */
+  /** Свежий отчёт по похожести на объекты N15 (сильные первыми) */
   report: (MarketRow & { headline: string; price?: number | null; area?: number | null })[]
   linked?: { objectId: number; match: number } | null
 }
 
-// --- Документ объекта Н15 → ObjectLike (как в placements-service) -------------------
+// --- Документ объекта N15 → ObjectLike (как в placements-service) -------------------
 
 const asObjectLike = (doc: Record<string, unknown>): ObjectLike => ({
   address: (doc.address as ObjectLike['address']) || null,
@@ -103,7 +103,7 @@ const asObjectLike = (doc: Record<string, unknown>): ObjectLike => ({
   totalFloors: typeof doc.totalFloors === 'number' ? doc.totalFloors : null,
 })
 
-/** Короткий заголовок объекта Н15 для строки отчёта (экспорт — для ответов API) */
+/** Короткий заголовок объекта N15 для строки отчёта (экспорт — для ответов API) */
 export function objectHeadline(doc: Record<string, unknown>): string {
   const address = doc.address as
     | { locality?: string; city?: string; snt?: string; street?: string; house?: string; apartment?: string }
@@ -126,10 +126,10 @@ export function objectHeadline(doc: Record<string, unknown>): string {
   return [title || kind || (doc.id as string), parts.filter(Boolean).join(', ')].filter(Boolean).join(' · ')
 }
 
-// --- Отчёт: похожесть на объекты Н15 --------------------------------------------------
+// --- Отчёт: похожесть на объекты N15 --------------------------------------------------
 
 /**
- * Сравнение объявления со всеми не-архивными объектами Н15. Считается по
+ * Сравнение объявления со всеми не-архивными объектами N15. Считается по
  * адресу, цене, площади и комнатам — как в listing-check (там же веса
  * признаков). Совпадение ≥75% считается уверенным: объявление автоматически
  * связывается с объектом (matchedObject). Остальное попадает в отчёт —
@@ -177,7 +177,7 @@ export async function buildMatchReport(
 
 /**
  * Лучшее совпадение из отчёта, если оно уверенное (≥75%) — кандидат на
- * автоматическую связь с объектом Н15. Агент видит связь в карточке и
+ * автоматическую связь с объектом N15. Агент видит связь в карточке и
  * может убрать её, если объявление лишь похоже.
  */
 export function bestLinkCandidate(
@@ -323,7 +323,7 @@ async function finishAdd(
     if (score >= 100) contentDuplicates.push({ id: d.id, url: d.url, score })
   }
 
-  // Отчёт по объектам Н15 и авто-связь при уверенном совпадении (≥75%)
+  // Отчёт по объектам N15 и авто-связь при уверенном совпадении (≥75%)
   const report = await buildMatchReport(payload, doc)
   const linked = bestLinkCandidate(report)
   if (linked && (doc.matchedObject === null || doc.matchedObject === undefined || doc.matchedObject === 0)) {

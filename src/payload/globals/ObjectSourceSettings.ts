@@ -38,7 +38,7 @@ export const ObjectSourceSettings: GlobalConfig = {
             {
               name: 'manual',
               type: 'group',
-              label: 'Н15: ручной ввод',
+              label: 'N15: ручной ввод',
               fields: [
                 {
                   name: 'enabled',
@@ -147,7 +147,7 @@ export const ObjectSourceSettings: GlobalConfig = {
                   label: 'Источник',
                   required: true,
                   options: [
-                    { label: 'Н15: ручной ввод', value: 'manual' },
+                    { label: 'N15: ручной ввод', value: 'manual' },
                     { label: 'Заявки собственников', value: 'owner' },
                     { label: 'Партнёрские агентства', value: 'partner' },
                     { label: 'Застройщики', value: 'developer' },
