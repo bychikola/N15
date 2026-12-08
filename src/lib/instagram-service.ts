@@ -38,11 +38,20 @@ import {
   type TelegramChatInfo,
   type TelegramMemberInfo,
 } from './telegram-api'
+import {
+  INSTAGRAM_LONG_LIVED_TOKEN_SECONDS,
+  refreshInstagramLongLivedToken,
+  resolveInstagramOAuthConfig,
+  type InstagramOAuthConfig,
+  type InstagramOAuthSource,
+} from './instagram-oauth'
 
 const GRAPH_VERSION = String(process.env.INSTAGRAM_GRAPH_VERSION || 'v23.0').trim()
 const GRAPH_TIMEOUT_MS = 20_000
 const TELEGRAM_MEDIA_TIMEOUT_MS = 120_000
 const TOKEN_REFRESH_DAYS = 30
+/** Не чаще раза в сутки: иначе каждый проход снова дёргал бы Instagram */
+const TOKEN_REFRESH_RETRY_HOURS = 24
 const DAY_MS = 86_400_000
 const DEFAULT_DESTINATION = '@nedvizhimost15'
 
@@ -127,6 +136,17 @@ async function loadSettings(payload: Payload): Promise<Json> {
     console.error('Instagram settings: не удалось прочитать настройки:', error)
     return {}
   }
+}
+
+/**
+ * Настройки OAuth для кнопки «Подключить Instagram».
+ * App Secret читается только на сервере и в CRM не возвращается.
+ */
+export async function instagramOAuthRuntimeConfig(
+  payload: Payload,
+  requestOrigin: string,
+): Promise<InstagramOAuthConfig> {
+  return resolveInstagramOAuthConfig(await loadSettings(payload), requestOrigin)
 }
 
 async function loadAccounts(payload: Payload): Promise<Json[]> {
@@ -237,28 +257,60 @@ async function fetchAccountMedia(account: Json): Promise<InstagramMedia[]> {
   return (data as InstagramMedia[]).filter((item) => !!str(item.id))
 }
 
-/** Обновление долгоживущего токена Instagram Login раз в 30 дней */
+/**
+ * Пора ли продлевать долгоживущий токен Instagram Login.
+ * Токен живёт 60 дней, продлеваем за 30 дней до истечения. Если срок
+ * неизвестен (токен вставлен вручную), пробуем при первом проходе.
+ */
+function tokenRefreshDue(account: Json): boolean {
+  const expiresAt = timestampMs(account.tokenExpiresAt)
+  if (expiresAt) return expiresAt - Date.now() <= TOKEN_REFRESH_DAYS * DAY_MS
+  const refreshedAt = timestampMs(account.tokenRefreshedAt)
+  if (refreshedAt) return Date.now() - refreshedAt >= TOKEN_REFRESH_DAYS * DAY_MS
+  return true
+}
+
+/**
+ * Обновление долгоживущего токена Instagram Login.
+ * Ошибку записываем в tokenRefreshError и повторяем не чаще раза в сутки.
+ * Работающий токен при ошибке не затираем.
+ */
 async function refreshAccountToken(payload: Payload, account: Json): Promise<Json> {
   if (str(account.apiMode) === 'facebook') return account
   const token = str(account.accessToken).trim()
   if (!token) return account
-  const refreshedAt = timestampMs(account.tokenRefreshedAt)
-  if (refreshedAt && Date.now() - refreshedAt < TOKEN_REFRESH_DAYS * DAY_MS) return account
 
-  const url = `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`
+  const attemptedAt = timestampMs(account.tokenRefreshAttemptAt)
+  if (attemptedAt && Date.now() - attemptedAt < TOKEN_REFRESH_RETRY_HOURS * 3_600_000) return account
+  if (!tokenRefreshDue(account)) return account
+
+  const now = new Date()
   try {
-    const answer = await graphGet(url, token)
-    const nextToken = str(asRecord(answer.json).access_token).trim()
-    if (!answer.ok || !nextToken) return account
+    const next = await refreshInstagramLongLivedToken(token)
     const updated = await payload.update({
       collection: 'instagram-accounts',
       id: account.id as number,
-      data: { accessToken: nextToken, tokenRefreshedAt: new Date().toISOString() },
+      data: {
+        accessToken: next.accessToken,
+        tokenRefreshedAt: now.toISOString(),
+        tokenExpiresAt: new Date(now.getTime() + next.expiresIn * 1000).toISOString(),
+        tokenRefreshAttemptAt: now.toISOString(),
+        tokenRefreshError: '',
+      },
       overrideAccess: true,
     })
     return updated as unknown as Json
-  } catch {
-    // Обновление вспомогательное: работающий токен не затираем
+  } catch (error) {
+    const message = safeError(error, token)
+    await payload
+      .update({
+        collection: 'instagram-accounts',
+        id: account.id as number,
+        data: { tokenRefreshAttemptAt: now.toISOString(), tokenRefreshError: message },
+        overrideAccess: true,
+      })
+      .catch(() => undefined)
+    console.error('Instagram token refresh:', message)
     return account
   }
 }
@@ -486,6 +538,22 @@ export async function runInstagramSweep(payload: Payload): Promise<InstagramSwee
   sweeping = true
   try {
     const settings = await loadSettings(payload)
+    const loadedAccounts = await loadAccounts(payload)
+
+    // Долгоживущий токен Instagram Login живёт 60 дней. Продлеваем его
+    // заранее, даже если автоматическая выгрузка сейчас выключена: иначе к
+    // моменту включения токен истечёт и потребуется повторный вход.
+    const refreshedAccounts = new Map<number, Json>()
+    for (const loaded of loadedAccounts) {
+      if (str(loaded.apiMode) === 'facebook') continue
+      if (!str(loaded.accessToken).trim()) continue
+      try {
+        refreshedAccounts.set(Number(loaded.id), await refreshAccountToken(payload, loaded))
+      } catch (error) {
+        console.error('Instagram token refresh:', safeError(error, str(loaded.accessToken)))
+      }
+    }
+
     if (settings.enabled !== true) {
       return { ok: true, disabled: true, sent: 0, skipped: 0, errors: 0, report: ['Автоматическая выгрузка выключена'] }
     }
@@ -502,11 +570,12 @@ export async function runInstagramSweep(payload: Payload): Promise<InstagramSwee
     let skipped = 0
     let errors = 0
 
-    const accounts = (await loadAccounts(payload)).filter((account) => account.enabled === true)
+    const accounts = loadedAccounts
+      .filter((account) => account.enabled === true)
+      .map((account) => refreshedAccounts.get(Number(account.id)) || account)
     if (!accounts.length) report.push('Нет включённых аккаунтов Instagram')
 
-    for (const loadedAccount of accounts) {
-      let account = loadedAccount
+    for (const account of accounts) {
       const label =
         str(account.label) || normalizeInstagramUsername(account.username) || `Аккаунт ${String(account.id)}`
       try {
@@ -514,7 +583,6 @@ export async function runInstagramSweep(payload: Payload): Promise<InstagramSwee
         if (!token) throw new Error('не задан токен доступа Instagram')
         if (!str(account.igUserId).trim()) throw new Error('не задан Instagram user id')
 
-        account = await refreshAccountToken(payload, account)
         const media = await fetchAccountMedia(account)
         const chatId = str(account.destinationChatId).trim() || config.chatId
         const firstRun = !str(account.lastSyncAt)
@@ -665,6 +733,8 @@ export interface InstagramAccountState {
   lastSyncAt: string | null
   lastError: string
   tokenRefreshedAt: string | null
+  tokenExpiresAt: string | null
+  tokenRefreshError: string
 }
 
 export interface InstagramMirrorRow {
@@ -691,6 +761,16 @@ export interface InstagramBoard {
   botUsername: string
   botTokenFilled: boolean
   botTokenSource: TelegramConfig['tokenSource']
+  /** Настройки официального входа Instagram (App Secret наружу не отдаётся) */
+  oauthConfigured: boolean
+  oauthAppId: string
+  oauthAppSecretFilled: boolean
+  oauthAppIdSource: InstagramOAuthSource | null
+  oauthAppSecretSource: InstagramOAuthSource | null
+  oauthRedirectUri: string
+  oauthRedirectUriSource: InstagramOAuthSource | null
+  oauthScopes: string
+  oauthScopesSource: InstagramOAuthSource
   lastRunAt: string | null
   nextRunAt: string | null
   lastReport: string
@@ -704,7 +784,7 @@ const shortText = (value: unknown, limit = 240): string => {
 }
 
 /** Состояние раздела для CRM: настройки, аккаунты и последние отправки */
-export async function instagramBoard(payload: Payload): Promise<InstagramBoard> {
+export async function instagramBoard(payload: Payload, requestOrigin = ''): Promise<InstagramBoard> {
   const [settings, accounts, mirrors] = await Promise.all([
     loadSettings(payload),
     loadAccounts(payload),
@@ -720,6 +800,7 @@ export async function instagramBoard(payload: Payload): Promise<InstagramBoard> 
       .catch(() => [] as Json[]),
   ])
   const config = await resolveTelegramConfig(payload, settings)
+  const oauth = resolveInstagramOAuthConfig(settings, requestOrigin)
 
   return {
     enabled: settings.enabled === true,
@@ -731,6 +812,16 @@ export async function instagramBoard(payload: Payload): Promise<InstagramBoard> 
     // из «Интеграций площадок», тогда отдельное поле остаётся пустым.
     botTokenFilled: !!str(settings.botToken).trim(),
     botTokenSource: config.tokenSource,
+    oauthConfigured: oauth.configured,
+    oauthAppId: oauth.appId,
+    // Наружу отдаём только факт «секрет задан», не значение
+    oauthAppSecretFilled: !!oauth.appSecret,
+    oauthAppIdSource: oauth.appIdSource,
+    oauthAppSecretSource: oauth.appSecretSource,
+    oauthRedirectUri: oauth.redirectUri,
+    oauthRedirectUriSource: oauth.redirectUriSource,
+    oauthScopes: oauth.scopes.join(','),
+    oauthScopesSource: oauth.scopesSource,
     lastRunAt: isoDate(settings.lastRunAt),
     nextRunAt: isoDate(settings.nextRunAt),
     lastReport: str(settings.lastReport),
@@ -748,6 +839,8 @@ export async function instagramBoard(payload: Payload): Promise<InstagramBoard> 
       lastSyncAt: isoDate(account.lastSyncAt),
       lastError: str(account.lastError),
       tokenRefreshedAt: isoDate(account.tokenRefreshedAt),
+      tokenExpiresAt: isoDate(account.tokenExpiresAt),
+      tokenRefreshError: shortText(account.tokenRefreshError),
     })),
     recent: mirrors.map((mirror) => ({
       id: Number(mirror.id) || 0,
@@ -774,6 +867,13 @@ export interface InstagramSettingsInput {
   botMode?: string
   destinationChatId?: string
   botToken?: string
+  /** Instagram App ID из Meta for Developers (не секрет) */
+  oauthAppId?: string
+  /** Instagram App Secret: пустая строка не стирает сохранённый секрет */
+  oauthAppSecret?: string
+  /** Пусто — использовать адрес текущего домена CRM */
+  oauthRedirectUri?: string
+  oauthScopes?: string
 }
 
 export async function saveInstagramSettings(payload: Payload, input: InstagramSettingsInput): Promise<void> {
@@ -783,6 +883,12 @@ export async function saveInstagramSettings(payload: Payload, input: InstagramSe
   if (typeof input.destinationChatId === 'string') data.destinationChatId = input.destinationChatId.trim()
   // Пустой токен не отправляем: незаполненное поле не должно стирать секрет
   if (typeof input.botToken === 'string' && input.botToken.trim()) data.botToken = input.botToken.trim()
+  if (typeof input.oauthAppId === 'string') data.oauthAppId = input.oauthAppId.trim()
+  if (typeof input.oauthAppSecret === 'string' && input.oauthAppSecret.trim()) {
+    data.oauthAppSecret = input.oauthAppSecret.trim()
+  }
+  if (typeof input.oauthRedirectUri === 'string') data.oauthRedirectUri = input.oauthRedirectUri.trim()
+  if (typeof input.oauthScopes === 'string') data.oauthScopes = input.oauthScopes.trim()
   if (Object.keys(data).length) {
     await payload.updateGlobal({ slug: 'instagram-settings', data, overrideAccess: true })
   }
@@ -853,6 +959,96 @@ export async function saveInstagramAccount(
     overrideAccess: true,
   })
   return { ok: true, id: Number(created.id) }
+}
+
+export interface InstagramOAuthAccountInput {
+  igUserId: string
+  username: string
+  accessToken: string
+  /** Срок жизни долгоживущего токена в секундах */
+  expiresIn: number
+}
+
+export type InstagramOAuthAccountResult =
+  | { ok: true; id: number; created: boolean; updated: boolean; unchanged: boolean; username: string }
+  | { ok: false; error: string }
+
+/**
+ * Сохранение аккаунта после официального входа Instagram.
+ *
+ * Новый аккаунт создаётся выключенным: администратор сам решит, когда начать
+ * выгрузку. Если аккаунт с таким Instagram User ID уже есть, обновляется
+ * только токен и срок его действия — галочки, канал, название и режим
+ * первого запуска не меняются. Аккаунт в режиме Facebook Login не трогаем
+ * вовсе: его привязка живёт отдельно (это защищает офисную страницу).
+ */
+export async function saveInstagramOAuthAccount(
+  payload: Payload,
+  input: InstagramOAuthAccountInput,
+): Promise<InstagramOAuthAccountResult> {
+  const igUserId = String(input.igUserId || '').trim()
+  const username = normalizeInstagramUsername(input.username)
+  const accessToken = String(input.accessToken || '').trim()
+
+  if (!/^\d+$/.test(igUserId)) return { ok: false, error: 'Instagram не вернул числовой User ID' }
+  if (!username) return { ok: false, error: 'Instagram не вернул имя аккаунта' }
+  if (!accessToken) return { ok: false, error: 'Instagram не вернул токен доступа' }
+
+  const expiresIn = Math.max(0, Math.round(input.expiresIn)) || INSTAGRAM_LONG_LIVED_TOKEN_SECONDS
+  const now = new Date()
+  const accounts = await loadAccounts(payload)
+  const existing = accounts.find((account) => str(account.igUserId).trim() === igUserId)
+
+  if (existing) {
+    if (str(existing.apiMode) === 'facebook') {
+      return { ok: true, id: Number(existing.id), created: false, updated: false, unchanged: true, username }
+    }
+    await payload.update({
+      collection: 'instagram-accounts',
+      id: existing.id as number,
+      data: {
+        accessToken,
+        tokenRefreshedAt: now.toISOString(),
+        tokenExpiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString(),
+        tokenRefreshError: '',
+        lastError: '',
+      },
+      overrideAccess: true,
+    })
+    return { ok: true, id: Number(existing.id), created: false, updated: true, unchanged: false, username }
+  }
+
+  // Имя занято другой записью с иным User ID: не угадываем, какую из них
+  // чинить, и не меняем чужие настройки — администратор разберётся вручную.
+  const sameName = accounts.find(
+    (account) => normalizeInstagramUsername(account.username).toLowerCase() === username.toLowerCase(),
+  )
+  if (sameName) {
+    return {
+      ok: false,
+      error: `Аккаунт @${username} уже есть в списке с другим Instagram User ID. Настройки не изменены: удалите старую запись или исправьте её вручную.`,
+    }
+  }
+
+  const created = await payload.create({
+    collection: 'instagram-accounts',
+    data: {
+      label: `@${username}`,
+      username,
+      igUserId,
+      apiMode: 'instagram',
+      enabled: false,
+      destinationChatId: '',
+      publishExistingOnFirstRun: false,
+      initialPostLimit: 1,
+      accessToken,
+      tokenRefreshedAt: now.toISOString(),
+      tokenExpiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString(),
+      lastError: '',
+    },
+    overrideAccess: true,
+  })
+  return { ok: true, id: Number(created.id), created: true, updated: false, unchanged: false, username }
 }
 
 export async function deleteInstagramAccount(payload: Payload, id: number): Promise<void> {

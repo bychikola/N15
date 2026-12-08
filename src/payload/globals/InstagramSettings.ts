@@ -22,6 +22,13 @@ const keepBotTokenIfEmpty: FieldHook = ({ value, originalDoc }) => {
   return current || value
 }
 
+// То же для Instagram App Secret: пустое поле в админке не стирает секрет
+const keepOAuthSecretIfEmpty: FieldHook = ({ value, originalDoc }) => {
+  if (typeof value === 'string' && value.trim() !== '') return value
+  const current = (originalDoc as { oauthAppSecret?: string } | undefined)?.oauthAppSecret
+  return current || value
+}
+
 export const InstagramSettings: GlobalConfig = {
   slug: 'instagram-settings',
   label: 'Instagram → Telegram',
@@ -106,6 +113,51 @@ export const InstagramSettings: GlobalConfig = {
               ],
             },
             { name: 'botCheckedAt', type: 'date', label: 'Проверка бота и канала', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+          ],
+        },
+        {
+          label: 'Instagram Login',
+          fields: [
+            {
+              name: 'oauthAppId',
+              type: 'text',
+              label: 'Instagram App ID',
+              admin: {
+                description:
+                  'Из Meta for Developers → ваше приложение → Instagram → API setup with Instagram login. Это не пароль Instagram: приложение только запрашивает разрешение у владельца аккаунта.',
+              },
+            },
+            {
+              name: 'oauthAppSecret',
+              type: 'text',
+              label: 'Instagram App Secret',
+              access: { read: secretRead },
+              hooks: { beforeChange: [keepOAuthSecretIfEmpty] },
+              admin: {
+                autoComplete: 'new-password',
+                description:
+                  'Секрет приложения из того же раздела Meta. Хранится только на сервере, не показывается и не возвращается через API. Чтобы не менять сохранённый секрет, оставьте поле пустым.',
+              },
+            },
+            {
+              name: 'oauthRedirectUri',
+              type: 'text',
+              label: 'Redirect URI',
+              admin: {
+                description:
+                  'Должен буквально совпадать с Valid OAuth Redirect URI в Meta → Instagram → API setup with Instagram login. Пусто — используется адрес текущего домена CRM плюс /api/platforms/instagram/oauth/callback.',
+              },
+            },
+            {
+              name: 'oauthScopes',
+              type: 'text',
+              label: 'Права (scopes)',
+              defaultValue: 'instagram_business_basic',
+              admin: {
+                description:
+                  'Через запятую. Для чтения публикаций достаточно instagram_business_basic. Расширяйте список только если Meta подтвердила дополнительные права.',
+              },
+            },
           ],
         },
         {

@@ -130,6 +130,32 @@ export const InstagramAccounts: CollectionConfig = {
       ],
     },
     { name: 'tokenRefreshedAt', type: 'date', label: 'Токен обновлён', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+    {
+      name: 'tokenExpiresAt',
+      type: 'date',
+      label: 'Токен действует до',
+      admin: {
+        readOnly: true,
+        date: { pickerAppearance: 'dayAndTime' },
+        description: 'Для Instagram Login: долгоживущий токен продлевается автоматически примерно за 30 дней до этой даты',
+      },
+    },
+    {
+      name: 'tokenRefreshAttemptAt',
+      type: 'date',
+      label: 'Последняя попытка обновления токена',
+      admin: {
+        readOnly: true,
+        date: { pickerAppearance: 'dayAndTime' },
+        description: 'Повторная попытка — не чаще раза в сутки, чтобы не дёргать Instagram на каждом проходе',
+      },
+    },
+    {
+      name: 'tokenRefreshError',
+      type: 'textarea',
+      label: 'Ошибка обновления токена',
+      admin: { readOnly: true, description: 'Пусто — последнее обновление прошло без ошибок' },
+    },
     { name: 'lastSyncAt', type: 'date', label: 'Последняя синхронизация', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
     {
       name: 'lastError',

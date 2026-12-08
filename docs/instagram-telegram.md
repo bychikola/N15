@@ -24,12 +24,12 @@ production, раз в 10 минут.
 
 ## Что нужно сделать вручную
 
-1. **Meta for Developers.** Создать приложение с продуктом Instagram API.
-   Аккаунт `@n15.realty` должен быть профессиональным (Business/Creator).
-   Получить долгоживущий токен с правом `instagram_business_basic`
-   (Instagram Login) либо `instagram_basic` + `pages_read_engagement`
-   (Facebook Login), а также числовой Instagram user id
-   (`GET /me?fields=id,username`).
+1. **Meta for Developers.** Подготовить приложение с продуктом Instagram
+   (Instagram Login): Instagram App ID, Instagram App Secret и зарегистрировать
+   Valid OAuth Redirect URI. Аккаунт Instagram должен быть профессиональным
+   (Business/Creator). Подробный порядок действий — в
+   [instagram-oauth.md](instagram-oauth.md). Новое приложение создавать не
+   обязательно, если подходит существующее.
 2. **Telegram.** Получить токен бота у `@BotFather` (например,
    `@Nedvizhimost15Bot`) и добавить бота администратором канала
    `@nedvizhimost15` с правом публикации сообщений.
@@ -37,12 +37,18 @@ production, раз в 10 минут.
    - выбрать бота: существующего из «Интеграций площадок» или своего
      (вставить токен `@Nedvizhimost15Bot`);
    - указать канал `@nedvizhimost15`;
-   - добавить аккаунт-источник `@n15.realty`, вставить user id и токен;
+   - заполнить Instagram App ID и App Secret в блоке «Приложение Meta
+     (Instagram Login)» и сохранить;
+   - нажать «Подключить Instagram» и войти в нужный аккаунт на
+     www.instagram.com — User ID и долгоживущий токен CRM получит сама;
    - нажать «Проверить доступ» и «Проверить бота и канал»;
    - включить аккаунт и автоматическую выгрузку.
 
 Проверка доступа делает реальные запросы к Graph API и Bot API, но ничего не
 публикует. «Синхронизировать сейчас» выполняет полный проход вручную.
+
+Ручное добавление аккаунта (user id и токен в полях карточки) остаётся
+запасным вариантом для токена Facebook Login или уже готового токена.
 
 ## Как ведёт себя первый запуск
 

@@ -29,7 +29,11 @@ interface AccountUi {
   lastSyncAt: string | null
   lastError: string
   tokenRefreshedAt: string | null
+  tokenExpiresAt: string | null
+  tokenRefreshError: string
 }
+
+type OAuthSource = 'settings' | 'env' | 'request' | 'default'
 
 interface MirrorUi {
   id: number
@@ -55,6 +59,15 @@ interface BoardUi {
   botUsername: string
   botTokenFilled: boolean
   botTokenSource: 'instagram' | 'platform' | 'env' | null
+  oauthConfigured: boolean
+  oauthAppId: string
+  oauthAppSecretFilled: boolean
+  oauthAppIdSource: OAuthSource | null
+  oauthAppSecretSource: OAuthSource | null
+  oauthRedirectUri: string
+  oauthRedirectUriSource: OAuthSource | null
+  oauthScopes: string
+  oauthScopesSource: OAuthSource
   lastRunAt: string | null
   nextRunAt: string | null
   lastReport: string
@@ -193,6 +206,91 @@ const mediaLabel = (row: MirrorUi): string => {
   return type || '—'
 }
 
+/** Откуда взято значение настройки: из CRM, окружения или по умолчанию */
+const sourceLabel = (source: OAuthSource | null | undefined): string => {
+  if (source === 'settings') return 'из CRM'
+  if (source === 'env') return 'из переменных окружения'
+  if (source === 'request') return 'по адресу открытого CRM'
+  if (source === 'default') return 'по умолчанию'
+  return 'не задано'
+}
+
+/**
+ * Сообщение после возврата из Instagram. В URL приходят только короткие
+ * коды результата — ни токена, ни кода авторизации там нет.
+ */
+const oauthNotice = (params: URLSearchParams): { kind: 'ok' | 'warn'; text: string } | null => {
+  const code = params.get('instagram')
+  if (!code) return null
+  const username = params.get('username') || ''
+  const who = username ? `@${username}` : 'аккаунт Instagram'
+
+  if (code === 'connected') {
+    const result = params.get('result') || ''
+    if (result === 'unchanged') {
+      return { kind: 'ok', text: `${who} уже подключён через Facebook Login. Настройки не изменены.` }
+    }
+    if (result === 'updated') {
+      return {
+        kind: 'ok',
+        text: `Токен Instagram обновлён для ${who}. Галочки, канал и название аккаунта не менялись.`,
+      }
+    }
+    return {
+      kind: 'ok',
+      text: `Instagram подключён: ${who}. User ID и долгоживущий токен получены автоматически. Аккаунт добавлен выключенным — включите «Выгружать публикации» и сохраните, когда будете готовы.`,
+    }
+  }
+  if (code === 'exists') {
+    return {
+      kind: 'warn',
+      text: `Аккаунт ${who} уже есть в списке с другим Instagram User ID. Настройки не изменены — удалите старую запись или исправьте её вручную.`,
+    }
+  }
+  if (code === 'not_configured') {
+    return {
+      kind: 'warn',
+      text: 'Сначала заполните Instagram App ID и App Secret в блоке «Приложение Meta (Instagram Login)» и сохраните настройки.',
+    }
+  }
+  if (code === 'state') {
+    return {
+      kind: 'warn',
+      text: 'Ссылка авторизации устарела или открыта не тем администратором. Запустите подключение заново из CRM.',
+    }
+  }
+  if (code === 'denied') {
+    return {
+      kind: 'warn',
+      text: 'Вход в Instagram отменён или разрешение не выдано. Попробуйте «Подключить Instagram» ещё раз.',
+    }
+  }
+  if (code === 'exchange') {
+    return {
+      kind: 'warn',
+      text: 'Instagram не принял код авторизации. Проверьте, что Redirect URI в Meta буквально совпадает с указанным здесь, и повторите подключение.',
+    }
+  }
+  if (code === 'profile') {
+    return {
+      kind: 'warn',
+      text: 'Токен получен, но не удалось прочитать профиль Instagram. Убедитесь, что аккаунт профессиональный (Business/Creator), и повторите подключение.',
+    }
+  }
+  if (code === 'save') {
+    return {
+      kind: 'warn',
+      text: 'Не удалось сохранить аккаунт. Попробуйте ещё раз; если повторится — проверьте журнал сервера.',
+    }
+  }
+  if (code === 'forbidden') {
+    return { kind: 'warn', text: 'Подключение Instagram доступно только администратору.' }
+  }
+  return { kind: 'warn', text: 'Не удалось завершить подключение Instagram. Попробуйте ещё раз.' }
+}
+
+const INSTAGRAM_OAUTH_CALLBACK_PATH = '/api/platforms/instagram/oauth/callback'
+
 export const InstagramMirror: FC = () => {
   const [board, setBoard] = useState<BoardUi | null>(null)
   const [loadErr, setLoadErr] = useState('')
@@ -203,7 +301,13 @@ export const InstagramMirror: FC = () => {
     botMode: 'platform' as 'platform' | 'own',
     destinationChatId: '@nedvizhimost15',
     botToken: '',
+    oauthAppId: '',
+    oauthAppSecret: '',
+    oauthRedirectUri: '',
+    oauthScopes: '',
   })
+  // Адрес, на котором сейчас открыт CRM: по нему считается Redirect URI
+  const [currentOrigin, setCurrentOrigin] = useState('')
   const [drafts, setDrafts] = useState<Record<number, AccountDraft>>({})
   const [newAccount, setNewAccount] = useState<AccountDraft>(() =>
     emptyAccount({ label: 'N15 Realty', username: 'n15.realty' }),
@@ -217,6 +321,13 @@ export const InstagramMirror: FC = () => {
       botMode: next.botMode,
       destinationChatId: next.destinationChatId,
       botToken: '',
+      // Секреты из API не приходят: показываем только факт «задан».
+      // Значения из env/по умолчанию не подставляем в поля, чтобы не
+      // переносить их в настройки CRM при сохранении соседних полей.
+      oauthAppId: next.oauthAppIdSource === 'settings' ? next.oauthAppId : '',
+      oauthAppSecret: '',
+      oauthRedirectUri: next.oauthRedirectUriSource === 'settings' ? next.oauthRedirectUri : '',
+      oauthScopes: next.oauthScopesSource === 'settings' ? next.oauthScopes : '',
     })
     const nextDrafts: Record<number, AccountDraft> = {}
     for (const account of next.accounts) nextDrafts[account.id] = draftFromAccount(account)
@@ -265,6 +376,31 @@ export const InstagramMirror: FC = () => {
     void Promise.resolve().then(() => load())
   }, [load])
 
+  // Возврат из Instagram: показываем итог подключения и убираем служебные
+  // параметры из адресной строки, чтобы обновление страницы не повторяло
+  // сообщение.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const next = oauthNotice(params)
+    // setState — асинхронно, как и загрузка настроек: синхронный вызов в
+    // эффекте React не одобряет
+    void Promise.resolve().then(() => {
+      setCurrentOrigin(window.location.origin)
+      if (next) setNotice(next)
+    })
+    if (params.has('instagram')) {
+      params.delete('instagram')
+      params.delete('username')
+      params.delete('result')
+      const query = params.toString()
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+      )
+    }
+  }, [])
+
   const saveSettings = useCallback(async () => {
     const data = await action(
       {
@@ -274,14 +410,24 @@ export const InstagramMirror: FC = () => {
           botMode: settings.botMode,
           destinationChatId: settings.destinationChatId,
           ...(settings.botToken.trim() ? { botToken: settings.botToken.trim() } : {}),
+          oauthAppId: settings.oauthAppId.trim(),
+          ...(settings.oauthAppSecret.trim() ? { oauthAppSecret: settings.oauthAppSecret.trim() } : {}),
+          oauthRedirectUri: settings.oauthRedirectUri.trim(),
+          oauthScopes: settings.oauthScopes.trim(),
         },
       },
       'saveSettings',
     )
     if (!data?.board) return
     applyBoard(data.board)
-    setNotice({ kind: 'ok', text: 'Настройки выгрузки сохранены' })
+    setNotice({ kind: 'ok', text: 'Настройки сохранены' })
   }, [action, applyBoard, settings])
+
+  /** Официальный вход Instagram: браузер уходит на www.instagram.com */
+  const connectInstagram = useCallback(() => {
+    setNotice(null)
+    window.location.href = '/api/platforms/instagram/oauth/start'
+  }, [])
 
   const saveAccount = useCallback(
     async (id?: number) => {
@@ -407,6 +553,20 @@ export const InstagramMirror: FC = () => {
           ? 'бот из переменной окружения сервера'
           : 'токен бота не задан'
 
+  const effectiveRedirectUri =
+    board?.oauthRedirectUri || (currentOrigin ? `${currentOrigin}${INSTAGRAM_OAUTH_CALLBACK_PATH}` : '')
+
+  // Если Redirect URI задан явно на другом домене, сессия администратора
+  // там может отсутствовать: предупреждаем до перехода в Instagram.
+  const redirectOrigin = (() => {
+    try {
+      return new URL(effectiveRedirectUri).origin
+    } catch {
+      return ''
+    }
+  })()
+  const redirectMismatch = !!redirectOrigin && !!currentOrigin && redirectOrigin !== currentOrigin
+
   return (
     <div style={{ marginTop: 22, background: '#fff', border: '1px solid #e8dfd0', borderRadius: 10, padding: '16px 18px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -524,6 +684,133 @@ export const InstagramMirror: FC = () => {
         </div>
       </div>
 
+      {/* --- Официальное подключение Instagram --- */}
+      <div style={{ marginTop: 16, border: '1px solid #d9cfbf', borderRadius: 9, padding: '12px 14px', background: '#f7f4ed' }}>
+        <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Подключить Instagram</div>
+        <p style={{ margin: '6px 0 0', fontSize: 11, color: '#5f5a51', lineHeight: 1.6, maxWidth: 820 }}>
+          Официальный вход Instagram (OAuth 2.0, Instagram Login). Вы сами входите на www.instagram.com — CRM не
+          запрашивает и не видит пароль Instagram. После разрешения сервер автоматически получает Instagram User ID,
+          имя аккаунта и долгоживущий токен на 60 дней и затем продлевает его сам, не дожидаясь истечения.
+          Действующая офисная страница и её настройки не затрагиваются.
+        </p>
+        <div style={{ marginTop: 8, fontSize: 10, color: '#6f6a61', lineHeight: 1.6 }}>
+          Redirect URI, который должен быть указан в Meta → Instagram → API setup with Instagram login:
+          <div style={{ marginTop: 4 }}>
+            <code
+              style={{
+                display: 'inline-block',
+                padding: '4px 8px',
+                borderRadius: 6,
+                background: '#fff',
+                border: '1px solid #e8dfd0',
+                fontSize: 10,
+                color: '#25241f',
+                wordBreak: 'break-all',
+              }}
+            >
+              {effectiveRedirectUri || '—'}
+            </code>
+          </div>
+          <span style={{ display: 'block', marginTop: 3 }}>
+            Источник адреса: {sourceLabel(board?.oauthRedirectUriSource)}.
+          </span>
+        </div>
+        {redirectMismatch && (
+          <div style={{ marginTop: 8, fontSize: 10, color: '#8b5a2b', lineHeight: 1.5, maxWidth: 820 }}>
+            Redirect URI указывает на {redirectOrigin}, а CRM сейчас открыт на {currentOrigin}. Сессия администратора
+            привязана к домену: завершите вход на том же домене, что в Redirect URI, либо очистите поле Redirect URI —
+            тогда адрес посчитается от текущего домена.
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+          <button style={btnGold} onClick={connectInstagram} disabled={!!busy || !board?.oauthConfigured}>
+            Подключить Instagram
+          </button>
+          {!board?.oauthConfigured ? (
+            <span style={{ fontSize: 10, color: '#8b5a2b' }}>
+              Сначала заполните Instagram App ID и App Secret в блоке ниже.
+            </span>
+          ) : (
+            <span style={{ fontSize: 10, color: '#777267' }}>
+              Откроется страница Instagram; пароль вводится только там.
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* --- Реквизиты приложения Meta для Instagram Login --- */}
+      <div style={{ marginTop: 12, border: '1px solid #f2ece1', borderRadius: 9, padding: '12px 14px', background: '#fdfbf7' }}>
+        <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Приложение Meta (Instagram Login)</div>
+        <div style={{ marginTop: 3, fontSize: 11, color: '#6f6a61', lineHeight: 1.6, maxWidth: 820 }}>
+          Реквизиты существующего приложения Meta for Developers: новое приложение не требуется. App Secret хранится
+          только на сервере и не возвращается через API; пустое поле не стирает сохранённый секрет.
+        </div>
+        <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
+          <div>
+            <label style={labelStyle}>Instagram App ID</label>
+            <input
+              aria-label="Instagram App ID"
+              style={inputStyle}
+              value={settings.oauthAppId}
+              onChange={(event) => setSettings((prev) => ({ ...prev, oauthAppId: event.target.value }))}
+              placeholder={board?.oauthAppIdSource === 'env' ? board.oauthAppId : 'Например, 1234567890'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267' }}>
+              Сейчас: {sourceLabel(board?.oauthAppIdSource)}.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>
+              Instagram App Secret {board?.oauthAppSecretFilled ? '(сохранён — оставьте пустым, чтобы не менять)' : ''}
+            </label>
+            <input
+              aria-label="Instagram App Secret"
+              type="password"
+              autoComplete="new-password"
+              style={inputStyle}
+              value={settings.oauthAppSecret}
+              onChange={(event) => setSettings((prev) => ({ ...prev, oauthAppSecret: event.target.value }))}
+              placeholder={board?.oauthAppSecretFilled ? '••••••••' : 'Секрет приложения из Meta'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267' }}>
+              Сейчас: {sourceLabel(board?.oauthAppSecretSource)}. Значение не показывается.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>Redirect URI</label>
+            <input
+              aria-label="Redirect URI"
+              style={inputStyle}
+              value={settings.oauthRedirectUri}
+              onChange={(event) => setSettings((prev) => ({ ...prev, oauthRedirectUri: event.target.value }))}
+              placeholder={effectiveRedirectUri || 'https://…/api/platforms/instagram/oauth/callback'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+              Пусто — {effectiveRedirectUri || 'адрес текущего домена CRM'}. Должен буквально совпадать с Valid OAuth
+              Redirect URI в Meta.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>Права (scopes)</label>
+            <input
+              aria-label="Права Instagram"
+              style={inputStyle}
+              value={settings.oauthScopes}
+              onChange={(event) => setSettings((prev) => ({ ...prev, oauthScopes: event.target.value }))}
+              placeholder={board?.oauthScopes || 'instagram_business_basic'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+              Через запятую. Сейчас: {sourceLabel(board?.oauthScopesSource)} — {board?.oauthScopes || 'instagram_business_basic'}.
+            </div>
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button style={btnGold} onClick={() => void saveSettings()} disabled={!!busy}>
+            {busy === 'saveSettings' ? 'Сохраняем…' : 'Сохранить настройки приложения'}
+          </button>
+        </div>
+      </div>
+
       {/* --- Аккаунты-источники --- */}
       <div style={{ marginTop: 18 }}>
         <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Источники публикаций</div>
@@ -635,6 +922,17 @@ export const InstagramMirror: FC = () => {
                   Последняя синхронизация: {fmtMoment(account.lastSyncAt)}
                   {account.lastError ? <span style={{ color: '#9b4e43' }}> · Ошибка: {account.lastError}</span> : ''}
                 </div>
+                {account.apiMode === 'instagram' && (
+                  <div style={{ marginTop: 3, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+                    {account.tokenExpiresAt
+                      ? `Токен действует до: ${fmtMoment(account.tokenExpiresAt)}`
+                      : 'Срок действия токена неизвестен — сервер продлит его при ближайшем проходе.'}
+                    {account.tokenRefreshedAt ? ` · Обновлён: ${fmtMoment(account.tokenRefreshedAt)}` : ''}
+                    {account.tokenRefreshError ? (
+                      <span style={{ color: '#9b4e43' }}> · Не удалось продлить токен: {account.tokenRefreshError}</span>
+                    ) : ''}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   <button style={btnGold} onClick={() => void saveAccount(account.id)} disabled={!!busy}>
@@ -665,10 +963,10 @@ export const InstagramMirror: FC = () => {
 
         {/* --- Новый аккаунт --- */}
         <div style={{ marginTop: 14, border: '1px dashed #d9cfbf', borderRadius: 9, padding: '12px 14px', background: '#fdfbf7' }}>
-          <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Добавить аккаунт</div>
+          <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Добавить аккаунт вручную</div>
           <div style={{ marginTop: 3, fontSize: 11, color: '#6f6a61' }}>
-            Для @n15.realty: укажите Instagram user id и долгоживущий токен из Meta for Developers. Для офисной
-            страницы можно оставить её текущую привязку и добавить вторую запись отдельно.
+            Обычно достаточно кнопки «Подключить Instagram» выше: она сама получает User ID и долгоживущий токен.
+            Ручной способ — запасной, если токен уже есть или аккаунт подключён через Facebook Login.
           </div>
           <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
             <div>
