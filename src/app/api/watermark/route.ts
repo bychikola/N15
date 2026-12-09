@@ -19,7 +19,6 @@ import {
   mediaDir,
   pendingWhere,
   processPhoto,
-  rebrandEnabled,
   restorePhoto,
   type PhotoDoc,
 } from '@/lib/media-marking'
@@ -45,12 +44,11 @@ import {
  *   POST /api/watermark { mode, limit }   — разметка порцией:
  *     mode: 'apply'   — разметить limit фото, ждущих знака (со снятием
  *                       прежних знаков — см. src/lib/watermark-legacy.ts);
- *                       после WATERMARK_BACKFILL=brand-approved сюда же попадают фото со
- *                       знаком прошлой версии: знак ложится заново из чистого
- *                       кадра, поэтому кириллица меняется на N15 без следа
- *                       прежнего знака; без этой переменной они ждут
- *                       согласования, а фото без чистого кадра пропускаются —
- *                       новый знак поверх старого не печатается;
+ *                       сюда же попадают фото со знаком прошлой версии: знак
+ *                       ложится заново из чистого кадра, поэтому прежний
+ *                       рисунок меняется на утверждённый без его следов. Фото
+ *                       без чистого кадра пропускаются — новый знак поверх
+ *                       старого не печатается;
  *     mode: 'repair'  — пересобрать размеры (thumbnail/card/hero) из чистых
  *                       кадров у фото, чьи размеры остались без знака (знак
  *                       ложился только в оригинал, а размеры Payload собирает
@@ -146,8 +144,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     markVersion: WATERMARK_VERSION,
-    // false — замена прежнего знака ещё не разрешена: previous ждёт согласования
-    rebrand: rebrandEnabled(),
+    // Замена прежнего знака выполняется всегда — отдельного разрешения нет
+    rebrand: true,
     total: total.totalDocs,
     marked: marked.totalDocs,
     waiting: waiting.totalDocs,

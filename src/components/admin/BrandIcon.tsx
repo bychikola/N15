@@ -13,7 +13,7 @@ export default function BrandIcon() {
       src={BRAND_LOGO_URL}
       alt={BRAND_NAME}
       width={64}
-      height={27}
+      height={36}
       style={{ display: 'block', width: 64, height: 'auto' }}
     />
   )

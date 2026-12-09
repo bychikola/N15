@@ -41,9 +41,8 @@ import { legacyErasFor, stripLegacyMarks, type LegacyEra } from './watermark-leg
  *
  * Смена рисунка знака — такая же разметка: поле wm хранит версию знака, и фото
  * с прошлой версией (WATERMARK_PREVIOUS_VERSIONS) очередь берёт наравне с
- * неразмеченными, но только после согласования образцов (см. pendingWhere и
- * rebrandEnabled). Знак ложится из чистого кадра, поэтому подпись на нём
- * меняется целиком, без следов прежней.
+ * неразмеченными (см. pendingWhere). Знак ложится из чистого кадра, поэтому
+ * прежний рисунок меняется целиком, без следов старого.
  *
  * Один и тот же путь разметки работает для всех загрузок: хук коллекции media
  * ловит и карточку CRM, и старую форму /admin-add, и загрузку через админку
@@ -150,30 +149,17 @@ export function sizeTarget(
 }
 
 /**
- * Разрешена ли массовая замена прежнего знака на латинский N15. Пока заказчик
- * не согласовал образцы (docs/brand-samples), трогать 1662 уже размеченных
- * фото нельзя: замена включается только явным WATERMARK_BACKFILL=brand-approved в среде.
- * Пустое значение и off оставляют прежний знак на месте; фото без знака при
- * этом размечаются как обычно.
- */
-export function rebrandEnabled(): boolean {
-  return process.env.WATERMARK_BACKFILL === 'brand-approved'
-}
-
-/**
  * Фото, ждущие разметки: нашего знака на них нет, знак на них прошлой версии
- * (WATERMARK_PREVIOUS_VERSIONS — сменился рисунок, вместо кириллицы латинские
- * литеры N15; только после согласования, см. rebrandEnabled) или его нужно
- * переложить заново (WATERMARK_REDO — знак в прежнем, угловом месте).
- * Портреты — отдельная версия wm=1, их разметка не берёт.
+ * (WATERMARK_PREVIOUS_VERSIONS — сменился рисунок; замена не ждёт отдельного
+ * разрешения) или его нужно переложить заново (WATERMARK_REDO — знак в прежнем,
+ * угловом месте). Портреты — отдельная версия wm=1, их разметка не берёт.
  */
 export function pendingWhere(): Where {
-  const versions = rebrandEnabled() ? WATERMARK_PREVIOUS_VERSIONS : []
   return {
     or: [
       { wm: { equals: 0 } },
       { wm: { exists: false } },
-      ...versions.map((version) => ({ wm: { equals: version } })),
+      ...WATERMARK_PREVIOUS_VERSIONS.map((version) => ({ wm: { equals: version } })),
       { wm: { equals: WATERMARK_REDO } },
     ],
   }
@@ -436,18 +422,6 @@ export async function processPhoto(options: ProcessOptions): Promise<PhotoOutcom
   const previousBrand =
     !fresh && (WATERMARK_PREVIOUS_VERSIONS as readonly number[]).includes(doc.wm ?? -999)
 
-  // Страховка на случай прямого вызова в обход очереди: без явного согласования
-  // прежний знак не заменяем даже при готовом чистом кадре.
-  if (previousBrand && !rebrandEnabled()) {
-    return {
-      status: 'failed',
-      file,
-      stripped: none,
-      sizes: 0,
-      reason: 'замена прежнего знака не разрешена (нужно WATERMARK_BACKFILL=brand-approved)',
-    }
-  }
-
   // Знак нужно переложить заново (WATERMARK_REDO) — фото размечено прежним
   // знаком, и чистого кадра для него нет. Прежний знак снимаем тем же слоем,
   // каким он положен: второй знак поверх первого выглядел бы двойным, а в
@@ -621,9 +595,9 @@ function focalOf(doc: Record<string, unknown> | undefined, key: 'focalX' | 'foca
  * Хук media beforeChange: смена фокусной точки кадра. Payload пересобирает
  * файлы из размеченного оригинала — знак в новом кропе может остаться за
  * кадром, поэтому помечаем фото как ждущее разметки: фоновая задача соберёт
- * размеры заново из чистого кадра с новым кропом. Исключение — фото с прежним
- * кириллическим знаком: их версия не сбрасывается, иначе замена обошла бы
- * согласование (см. rebrandEnabled).
+ * размеры заново из чистого кадра с новым кропом. У фото с прежним знаком
+ * версия не сбрасывается: очередь и так берёт их в работу, а «0» выставил бы
+ * прежний знак неразмеченным.
  */
 export const mediaFocalChange: CollectionBeforeChangeHook = ({ data, originalDoc, operation }) => {
   if (operation !== 'update' || !data || !originalDoc) return data
@@ -633,9 +607,8 @@ export const mediaFocalChange: CollectionBeforeChangeHook = ({ data, originalDoc
     focalOf(current, 'focalX') !== focalOf(originalDoc, 'focalX') ||
     focalOf(current, 'focalY') !== focalOf(originalDoc, 'focalY')
   if (!moved) return data
-  // Прежний знак не выдаём за «неразмеченное» фото: сброс wm в 0 обошёл бы
-  // согласование и позволил бы напечатать новый знак поверх старого. Версию
-  // оставляем — после WATERMARK_BACKFILL=brand-approved очередь возьмёт фото сама.
+  // Прежний знак не выдаём за «неразмеченное» фото: версию оставляем как есть,
+  // очередь и так возьмёт снимок по ней и соберёт размеры из чистого кадра.
   const originalWm = Number(originalDoc.wm)
   if ((WATERMARK_PREVIOUS_VERSIONS as readonly number[]).includes(originalWm)) {
     current.wm = originalWm

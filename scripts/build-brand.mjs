@@ -1,134 +1,96 @@
 #!/usr/bin/env node
 /**
- * Сборка фирменных файлов N15 из единого источника src/lib/brand.json:
+ * Сборка файлов знака N15 из утверждённого обозначения.
  *
- *   public/brand/logo.png       — логотип N15 для шапки, подвала, главной,
- *                                 CRM и админки Payload;
- *   public/brand/watermark.png  — водяной знак N15 с адресом n15-realty.ru
- *                                 для фотографий объектов.
+ * Утверждённый файл — public/logo.png: тот самый рисунок, что дизайнер передал
+ * как new-logo.png (исходник — new-logo-восстановлено.psd) и что стоял на сайте
+ * до замены. Скрипт ничего не рисует и не перекрашивает: он только обрезает
+ * прозрачные поля вокруг знака и складывает два одинаковых файла:
  *
- * Рисунок один и тот же: латинские литеры N15 шрифтом New Standard, приглушённое
- * сатиновое золото #A98544, прозрачный фон, без ключика, рамки и прочих
- * декоративных элементов. Под знаком на фото — адрес сайта.
+ *   public/brand/logo.png       — шапка, подвал, главная, CRM и админка Payload;
+ *   public/brand/watermark.png  — водяной знак на фотографиях объектов.
+ *
+ * Подпись n15-realty.ru под литерами больше не добавляется: утверждённое
+ * обозначение состоит только из литер, и любая приписка была бы его правкой.
+ *
+ * Ширину и высоту логотипа скрипт записывает в src/lib/brand.json — по ним
+ * разметка страницы держит пропорцию до загрузки картинки. Версию знака скрипт
+ * не трогает: её поднимают вручную, когда меняется сам рисунок.
  *
  * Запуск: npm run brand:build
  *
- * Старый рисунок public/img/watermark.png (кириллица «Н15» с ключиком и рамкой)
- * не перезаписывается: скрипт сохраняет его копию public/img/watermark-v3.png,
- * если копии ещё нет. По прежним рисункам разметка узнаёт и снимает старые
- * знаки с фотографий (см. src/lib/watermark.ts).
- *
  * Требуется sharp — он уже стоит в зависимостях проекта (им Payload готовит
- * размеры фото). Шрифт берётся из public/fonts, системные шрифты не нужны.
+ * размеры фото). Никаких шрифтов и системных библиотек не нужно.
  */
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BRAND = JSON.parse(readFileSync(path.join(ROOT, 'src', 'lib', 'brand.json'), 'utf8'))
-const FONT_DIR = path.join(ROOT, 'public', 'fonts')
+const BRAND_PATH = path.join(ROOT, 'src', 'lib', 'brand.json')
+const BRAND = JSON.parse(readFileSync(BRAND_PATH, 'utf8'))
+const OFFICIAL = path.join(ROOT, 'public', 'logo.png')
 const OUT_DIR = path.join(ROOT, 'public', 'brand')
 
-const GOLD = BRAND.gold
-const NAME = BRAND.name
-const DOMAIN = BRAND.domain
-
-/** Fontconfig с одним каталогом шрифтов проекта: без системных зависимостей */
-function configureFonts() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'n15-fonts-'))
-  const conf = path.join(dir, 'fonts.conf')
-  writeFileSync(
-    conf,
-    `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n` +
-      `<fontconfig><dir>${FONT_DIR}</dir><cachedir>${path.join(dir, 'cache')}</cachedir></fontconfig>`,
-  )
-  process.env.FONTCONFIG_FILE = conf
-}
+/** Прозрачный отступ вокруг знака: чтобы мягкое свечение не обрезалось */
+const PADDING = 8
+/** Пиксели с такой альфой уже считаем рисунком, а не пустым полем */
+const ALPHA_MIN = 8
+/**
+ * Ширина логотипа для сайта. Полный рисунок 1425 px в шапке не нужен: при
+ * показе 36–176 px это лишние сотни килобайт на каждой странице. 720 px —
+ * двойной запас для самого крупного места (вход в CRM, 176 px).
+ */
+const LOGO_WIDTH = 720
 
 /**
- * Отрисовать текст в прозрачный PNG, обрезать поля и добавить одинаковый отступ.
- * Холст заведомо больше текста: после trim размеры файла определяет сам рисунок,
- * поэтому логотип и знак не зависят от кегля и метрик шрифта.
+ * Обрезать прозрачные поля утверждённого файла. Рисунок не масштабируется и не
+ * перекрашивается — меняются только границы холста.
  */
-async function renderText({ width, height, fontSize, lines, letterSpacing, padding }) {
-  const body = lines
-    .map(
-      (line) =>
-        `<text x="${width / 2}" y="${line.y}" text-anchor="middle" ` +
-        `font-family="NewStandard" font-size="${line.size ?? fontSize}" ` +
-        `letter-spacing="${line.spacing ?? letterSpacing}" fill="${GOLD}">${line.text}</text>`,
-    )
-    .join('\n')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`
+async function trimOfficial() {
+  const { data, info } = await sharp(OFFICIAL).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  let minX = info.width
+  let minY = info.height
+  let maxX = -1
+  let maxY = -1
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] <= ALPHA_MIN) continue
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX < 0) throw new Error('public/logo.png пуст: в утверждённом файле нет непрозрачных пикселей')
 
-  const trimmed = await sharp(Buffer.from(svg))
-    .trim({ threshold: 10 })
-    .png()
-    .toBuffer({ resolveWithObject: true })
-
-  return sharp({
-    create: {
-      width: trimmed.info.width + padding * 2,
-      height: trimmed.info.height + padding * 2,
-      channels: 4,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    },
-  })
-    .composite([{ input: trimmed.data, left: padding, top: padding }])
+  const left = Math.max(0, minX - PADDING)
+  const top = Math.max(0, minY - PADDING)
+  const right = Math.min(info.width - 1, maxX + PADDING)
+  const bottom = Math.min(info.height - 1, maxY + PADDING)
+  return sharp(OFFICIAL)
+    .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
     .png({ compressionLevel: 9 })
-    .toBuffer()
+    .toBuffer({ resolveWithObject: true })
 }
 
-async function buildLogo() {
-  return renderText({
-    width: 2400,
-    height: 1200,
-    fontSize: 760,
-    letterSpacing: 18,
-    padding: 28,
-    lines: [{ text: NAME, y: 980 }],
-  })
-}
+const trimmed = await trimOfficial()
+const logo = await sharp(trimmed.data)
+  .resize({ width: Math.min(LOGO_WIDTH, trimmed.info.width), kernel: 'lanczos3' })
+  .png({ compressionLevel: 9 })
+  .toBuffer({ resolveWithObject: true })
+await sharp(logo.data).toFile(path.join(OUT_DIR, 'logo.png'))
+await sharp(trimmed.data).toFile(path.join(OUT_DIR, 'watermark.png'))
 
-async function buildWatermark() {
-  return renderText({
-    width: 2400,
-    height: 1500,
-    fontSize: 760,
-    letterSpacing: 18,
-    padding: 32,
-    lines: [
-      { text: NAME, y: 920 },
-      // Подпись заметно мельче литер: на плитке каталога адрес читается, но
-      // не спорит с монограммой
-      { text: DOMAIN, y: 1210, size: 190, spacing: 10 },
-    ],
-  })
-}
+// Пропорции — в единый источник: по ним шапка, подвал и CRM держат размер
+BRAND.logo.width = logo.info.width
+BRAND.logo.height = logo.info.height
+writeFileSync(BRAND_PATH, `${JSON.stringify(BRAND, null, 2)}\n`)
 
-configureFonts()
-mkdirSync(OUT_DIR, { recursive: true })
-
-// Прежний знак — в архив, если копии ещё нет: по нему снимаются старые знаки
-const oldMark = path.join(ROOT, 'public', 'img', 'watermark.png')
-const oldMarkArchive = path.join(ROOT, 'public', 'img', 'watermark-v3.png')
-if (existsSync(oldMark) && !existsSync(oldMarkArchive)) {
-  copyFileSync(oldMark, oldMarkArchive)
-  console.log('build-brand: прежний знак сохранён как public/img/watermark-v3.png')
-}
-
-const [logo, watermark] = await Promise.all([buildLogo(), buildWatermark()])
-await Promise.all([
-  sharp(logo).toFile(path.join(OUT_DIR, 'logo.png')),
-  sharp(watermark).toFile(path.join(OUT_DIR, 'watermark.png')),
-])
-
-for (const name of ['logo.png', 'watermark.png']) {
-  const file = path.join(OUT_DIR, name)
-  const meta = await sharp(file).metadata()
-  console.log(`build-brand: public/brand/${name} — ${meta.width}×${meta.height}, ${GOLD}`)
-}
+console.log(
+  `build-brand: public/brand/logo.png — ${logo.info.width}×${logo.info.height}, ` +
+    `watermark.png — ${trimmed.info.width}×${trimmed.info.height}; ` +
+    `источник — утверждённый public/logo.png, версия знака ${BRAND.watermark.version}`,
+)

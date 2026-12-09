@@ -23,13 +23,12 @@ import {
  * версия знака), поэтому задача продолжает с места остановки и после
  * перезапуска контейнера, и после падения.
  *
- * Переменная окружения WATERMARK_BACKFILL управляет очередью:
- *   brand-approved — заказчик согласовал образцы, в очередь идут и фото с
- *         прежним знаком (см. rebrandEnabled в src/lib/media-marking.ts);
- *   off — задача не начинается совсем (можно прервать замену и вернуться к ней
- *         позже, ничего не потеряв);
- *   любое другое значение или пусто — обычная разметка фото без знака,
- *         прежний знак не трогается.
+ * Задача работает всегда: очередь включает и фото без знака, и снимки с
+ * прежними версиями знака (см. pendingWhere в src/lib/media-marking.ts) —
+ * утверждённое обозначение заменяет и кириллический «Н15», и нарисованный знак
+ * прошлой задачи. Повторный запуск безопасен: версия в документе не даст
+ * напечатать знак второй раз, а чистый кадр в закрытой папке — наложить новый
+ * поверх старого. Перезапуск контейнера продолжает с места остановки.
  *
  * Перед очередью задача один раз за запуск обходит фото, у которых нет чистого
  * кадра, — их разметку не починить из очереди (см. sweepWithoutMaster).
@@ -61,10 +60,6 @@ const SWEEP_BATCH = 50
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-function disabled(): boolean {
-  return process.env.WATERMARK_BACKFILL === 'off'
-}
-
 /** Хватает ли места под чистые кадры: они занимают столько же, сколько сами фото */
 async function enoughSpace(payload: Payload): Promise<boolean> {
   const space = await diskSpace(mediaDir(payload))
@@ -82,7 +77,6 @@ async function enoughSpace(payload: Payload): Promise<boolean> {
  * ждёт результата — старт приложения не зависит от разметки.
  */
 export function startWatermarkBackfill(payload: Payload): void {
-  if (disabled()) return
   // При сборке приложения (next build) Payload тоже инициализируется: файлы
   // хранилища в этот момент не трогаем
   if (process.env.NEXT_PHASE === 'phase-production-build') return
@@ -101,7 +95,6 @@ async function run(payload: Payload): Promise<void> {
     console.error('media-marking: обход прошлой разметки не удался', e)
   }
   for (;;) {
-    if (disabled()) return
     try {
       await pass(payload)
     } catch (e) {
@@ -176,7 +169,7 @@ async function sweepWithoutMaster(payload: Payload): Promise<void> {
       await sleep(STEP_PAUSE)
     }
     // Отказов слишком много подряд — беда общая, перебирать весь каталог незачем
-    if (failed.size >= MAX_FAIL || disabled()) break
+    if (failed.size >= MAX_FAIL) break
   }
 
   if (repaired) console.log(`media-marking: размечено заново из копии прежней разметки — ${repaired}`)
@@ -219,7 +212,7 @@ async function pass(payload: Payload): Promise<void> {
     }
     // Слишком много отказов подряд — скорее всего беда общая (место на диске,
     // битые кадры), и перебирать так весь каталог незачем
-    if (failed.size >= MAX_FAIL || disabled()) break
+    if (failed.size >= MAX_FAIL) break
     await sleep(BATCH_PAUSE)
   }
 

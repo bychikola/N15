@@ -5,12 +5,12 @@
   "gold": "#A98544",
   "logo": {
     "url": "/brand/logo.png",
-    "width": 1481,
-    "height": 624
+    "width": 720,
+    "height": 403
   },
   "watermark": {
     "url": "/brand/watermark.png",
-    "version": 4,
+    "version": 5,
     "widthRatio": 0.24,
     "minWidth": 48,
     "opacity": 0.78,

@@ -1,6 +1,34 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionAfterReadHook, CollectionConfig } from 'payload'
 import { PHOTO_MIME_TYPES } from '@/lib/photo-rules'
 import { mediaAfterChange, mediaFocalChange } from '@/lib/media-marking'
+
+/**
+ * Версия знака в адресе файла: media-файлы отдаются с недельным кешем, и после
+ * замены знака браузер (и CDN) иначе показал бы старую картинку по тому же
+ * адресу. Смена wm меняет адрес, поэтому новый файл запрашивается заново.
+ */
+function withMarkVersion(url: unknown, version: number): unknown {
+  if (typeof url !== 'string' || !url || /[?&]v=/.test(url)) return url
+  return `${url}${url.includes('?') ? '&' : '?'}v=${version}`
+}
+
+const mediaMarkedUrls: CollectionAfterReadHook = ({ doc }) => {
+  const version = Number((doc as { wm?: unknown }).wm)
+  if (!Number.isFinite(version)) return doc
+  const media = doc as {
+    url?: unknown
+    thumbnailURL?: unknown
+    sizes?: Record<string, { url?: unknown }>
+  }
+  media.url = withMarkVersion(media.url, version)
+  media.thumbnailURL = withMarkVersion(media.thumbnailURL, version)
+  if (media.sizes && typeof media.sizes === 'object') {
+    for (const size of Object.values(media.sizes)) {
+      if (size && typeof size === 'object') size.url = withMarkVersion(size.url, version)
+    }
+  }
+  return doc
+}
 
 export const Media: CollectionConfig = {
   slug: 'media',
@@ -80,6 +108,9 @@ export const Media: CollectionConfig = {
     // (см. src/lib/media-marking.ts). Хук общий для всех путей загрузки —
     // карточка CRM, старая форма /admin-add, админка Payload
     afterChange: [mediaAfterChange],
+    // Адреса файлов получают версию знака (?v=5): после массовой замены
+    // браузер не покажет старую картинку из недельного кеша
+    afterRead: [mediaMarkedUrls],
   },
   fields: [
     {
@@ -100,7 +131,7 @@ export const Media: CollectionConfig = {
         readOnly: true,
         position: 'sidebar',
         description:
-          '0 — ждёт разметки, 1 — портрет сотрудника или логотип застройщика (знака нет), 2 — прежний знак «Н15» с подписью «НЕДВИЖИМОСТЬ», 3 — кириллический знак «Н15» с адресом сайта, 4 — латинский N15 с адресом (текущий), -1 — знак нужно переложить заново.',
+          '0 — ждёт разметки, 1 — портрет сотрудника или логотип застройщика (знака нет), 2 — прежний знак «Н15» с подписью «НЕДВИЖИМОСТЬ», 3 — кириллический знак «Н15» с адресом сайта, 4 — нарисованный латинский N15 прошлой задачи, 5 — утверждённое обозначение N15 (текущее), -1 — знак нужно переложить заново.',
       },
     },
   ],
