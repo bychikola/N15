@@ -2,19 +2,23 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { NextRequest, NextResponse } from 'next/server'
 import { canAccessCrm, getCrmUser } from '@/app/crm/auth'
-import { instagramOAuthRuntimeConfig } from '@/lib/instagram-service'
+import { instagramOAuthRuntimeConfig, instagramUnifiedRuntimeConfig } from '@/lib/instagram-service'
 import {
   createInstagramOAuthState,
   instagramAuthorizeUrl,
+  instagramUnifiedAuthorizeUrl,
   publicRequestOrigin,
+  type InstagramOAuthMethod,
 } from '@/lib/instagram-oauth'
 
 /**
  * Начало официального входа Instagram (OAuth 2.0).
  *
- * Маршрут открывается переходом из CRM, поэтому проверяем сессию
- * администратора и сразу уводим браузер на www.instagram.com. Пароль
- * Instagram вводится только там; CRM его не видит и не запрашивает.
+ * ?method=instagram (по умолчанию) — Business Login for Instagram;
+ * ?method=unified — Instagram API with Unified Login (Facebook Login for
+ * Business, config_id). Маршрут открывается переходом из CRM, поэтому
+ * проверяем сессию администратора и сразу уводим браузер на страницу входа
+ * Meta. Пароль вводится только там; CRM его не видит и не запрашивает.
  */
 export const dynamic = 'force-dynamic'
 
@@ -35,13 +39,29 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(crmUrl(origin, req.nextUrl, { instagram: 'forbidden' }))
   }
 
+  const rawMethod = String(req.nextUrl.searchParams.get('method') || '').trim()
+  if (rawMethod && rawMethod !== 'instagram' && rawMethod !== 'unified') {
+    return NextResponse.redirect(crmUrl(origin, req.nextUrl, { instagram: 'method' }))
+  }
+  const method: InstagramOAuthMethod = rawMethod === 'unified' ? 'unified' : 'instagram'
+
   try {
     const payload = await getPayload({ config })
+
+    if (method === 'unified') {
+      const unified = await instagramUnifiedRuntimeConfig(payload)
+      if (!unified.configured) {
+        return NextResponse.redirect(crmUrl(origin, req.nextUrl, { instagram: 'unified_not_configured' }))
+      }
+      const state = createInstagramOAuthState(user.id, unified.redirectUri, 'unified')
+      return NextResponse.redirect(instagramUnifiedAuthorizeUrl(unified, state))
+    }
+
     const oauth = await instagramOAuthRuntimeConfig(payload, origin || req.nextUrl.origin)
     if (!oauth.configured) {
       return NextResponse.redirect(crmUrl(origin, req.nextUrl, { instagram: 'not_configured' }))
     }
-    const state = createInstagramOAuthState(user.id, oauth.redirectUri)
+    const state = createInstagramOAuthState(user.id, oauth.redirectUri, 'instagram')
     return NextResponse.redirect(instagramAuthorizeUrl(oauth, state))
   } catch (error) {
     // В запросе участвуют секреты приложения — наружу отдаём только код ошибки

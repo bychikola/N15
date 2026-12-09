@@ -19,6 +19,7 @@
  * публикации запоминаются как исходные (или выгружаются последние, если
  * администратор включил это в карточке аккаунта).
  */
+import { createHmac } from 'node:crypto'
 import type { Payload } from 'payload'
 import {
   INSTAGRAM_MAX_ATTEMPTS,
@@ -42,8 +43,11 @@ import {
   INSTAGRAM_LONG_LIVED_TOKEN_SECONDS,
   refreshInstagramLongLivedToken,
   resolveInstagramOAuthConfig,
+  resolveInstagramUnifiedOAuthConfig,
   type InstagramOAuthConfig,
+  type InstagramOAuthMethod,
   type InstagramOAuthSource,
+  type InstagramUnifiedOAuthConfig,
 } from './instagram-oauth'
 
 const GRAPH_VERSION = String(process.env.INSTAGRAM_GRAPH_VERSION || 'v23.0').trim()
@@ -84,7 +88,16 @@ function safeError(error: unknown, token: string): string {
 
 /** Адрес Graph API для выбранного способа доступа */
 function graphBase(account: Json): string {
-  return str(account.apiMode) === 'facebook' ? 'https://graph.facebook.com' : 'https://graph.instagram.com'
+  const mode = str(account.apiMode)
+  return mode === 'facebook' || mode === 'unified'
+    ? 'https://graph.facebook.com'
+    : 'https://graph.instagram.com'
+}
+
+/** appsecret_proof для graph.facebook.com: нужен, если в приложении включена защита */
+function addAppSecretProof(params: URLSearchParams, token: string, appSecret: string): void {
+  if (!appSecret || !token) return
+  params.set('appsecret_proof', createHmac('sha256', appSecret).update(token).digest('hex'))
 }
 
 interface GraphAnswer {
@@ -147,6 +160,17 @@ export async function instagramOAuthRuntimeConfig(
   requestOrigin: string,
 ): Promise<InstagramOAuthConfig> {
   return resolveInstagramOAuthConfig(await loadSettings(payload), requestOrigin)
+}
+
+/**
+ * Настройки Unified Login. App Secret читается только на сервере и в CRM не
+ * возвращается; несекретные App ID, config_id и Redirect URI имеют значения
+ * приложения N15 по умолчанию.
+ */
+export async function instagramUnifiedRuntimeConfig(
+  payload: Payload,
+): Promise<InstagramUnifiedOAuthConfig> {
+  return resolveInstagramUnifiedOAuthConfig(await loadSettings(payload))
 }
 
 async function loadAccounts(payload: Payload): Promise<Json[]> {
@@ -238,7 +262,7 @@ export async function resolveTelegramConfig(payload: Payload, settings?: Json): 
  * media_type (IMAGE/VIDEO/CAROUSEL_ALBUM), media_product_type (REELS),
  * caption, permalink, timestamp, children карусели.
  */
-async function fetchAccountMedia(account: Json): Promise<InstagramMedia[]> {
+async function fetchAccountMedia(account: Json, appSecret = ''): Promise<InstagramMedia[]> {
   const token = str(account.accessToken).trim()
   const igUserId = str(account.igUserId).trim()
   if (!token) throw new Error('не задан токен доступа Instagram')
@@ -249,6 +273,7 @@ async function fetchAccountMedia(account: Json): Promise<InstagramMedia[]> {
     limit: String(INSTAGRAM_MEDIA_PER_RUN),
     access_token: token,
   })
+  if (str(account.apiMode) === 'unified') addAppSecretProof(params, token, appSecret)
   const url = `${graphBase(account)}/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}/media?${params.toString()}`
   const answer = await graphGet(url, token)
   if (!answer.ok || asRecord(answer.json?.error).message) throw new Error(graphError(answer))
@@ -276,7 +301,10 @@ function tokenRefreshDue(account: Json): boolean {
  * Работающий токен при ошибке не затираем.
  */
 async function refreshAccountToken(payload: Payload, account: Json): Promise<Json> {
-  if (str(account.apiMode) === 'facebook') return account
+  // Продлевается только долгоживущий токен Instagram Login. Токен Facebook
+  // Login продлевает Meta, а токен Unified Login (системного пользователя)
+  // не принимает ig_refresh_token — его перевыпускают в бизнес-портфолио.
+  if (str(account.apiMode) !== 'instagram') return account
   const token = str(account.accessToken).trim()
   if (!token) return account
 
@@ -539,13 +567,15 @@ export async function runInstagramSweep(payload: Payload): Promise<InstagramSwee
   try {
     const settings = await loadSettings(payload)
     const loadedAccounts = await loadAccounts(payload)
+    // App Secret нужен только для appsecret_proof в запросах Unified Login
+    const unified = resolveInstagramUnifiedOAuthConfig(settings)
 
     // Долгоживущий токен Instagram Login живёт 60 дней. Продлеваем его
     // заранее, даже если автоматическая выгрузка сейчас выключена: иначе к
     // моменту включения токен истечёт и потребуется повторный вход.
     const refreshedAccounts = new Map<number, Json>()
     for (const loaded of loadedAccounts) {
-      if (str(loaded.apiMode) === 'facebook') continue
+      if (str(loaded.apiMode) !== 'instagram') continue
       if (!str(loaded.accessToken).trim()) continue
       try {
         refreshedAccounts.set(Number(loaded.id), await refreshAccountToken(payload, loaded))
@@ -583,7 +613,7 @@ export async function runInstagramSweep(payload: Payload): Promise<InstagramSwee
         if (!token) throw new Error('не задан токен доступа Instagram')
         if (!str(account.igUserId).trim()) throw new Error('не задан Instagram user id')
 
-        const media = await fetchAccountMedia(account)
+        const media = await fetchAccountMedia(account, unified.appSecret)
         const chatId = str(account.destinationChatId).trim() || config.chatId
         const firstRun = !str(account.lastSyncAt)
         let lastStamp = timestampMs(account.lastSyncAt)
@@ -734,6 +764,10 @@ export interface InstagramAccountState {
   lastError: string
   tokenRefreshedAt: string | null
   tokenExpiresAt: string | null
+  /** Unified Login: токен системного пользователя без срока действия */
+  tokenNonExpiring: boolean
+  /** config_id, с которым получен токен Unified Login */
+  oauthConfigId: string
   tokenRefreshError: string
 }
 
@@ -771,6 +805,18 @@ export interface InstagramBoard {
   oauthRedirectUriSource: InstagramOAuthSource | null
   oauthScopes: string
   oauthScopesSource: InstagramOAuthSource
+  /** Настройки Instagram API with Unified Login (App Secret наружу не отдаётся) */
+  unifiedConfigured: boolean
+  unifiedAppId: string
+  unifiedAppSecretFilled: boolean
+  unifiedConfigId: string
+  unifiedRedirectUri: string
+  unifiedTargetUsername: string
+  unifiedAppIdSource: InstagramOAuthSource | null
+  unifiedAppSecretSource: InstagramOAuthSource | null
+  unifiedConfigIdSource: InstagramOAuthSource | null
+  unifiedRedirectUriSource: InstagramOAuthSource | null
+  unifiedTargetUsernameSource: InstagramOAuthSource
   lastRunAt: string | null
   nextRunAt: string | null
   lastReport: string
@@ -801,6 +847,7 @@ export async function instagramBoard(payload: Payload, requestOrigin = ''): Prom
   ])
   const config = await resolveTelegramConfig(payload, settings)
   const oauth = resolveInstagramOAuthConfig(settings, requestOrigin)
+  const unified = resolveInstagramUnifiedOAuthConfig(settings)
 
   return {
     enabled: settings.enabled === true,
@@ -822,6 +869,18 @@ export async function instagramBoard(payload: Payload, requestOrigin = ''): Prom
     oauthRedirectUriSource: oauth.redirectUriSource,
     oauthScopes: oauth.scopes.join(','),
     oauthScopesSource: oauth.scopesSource,
+    unifiedConfigured: unified.configured,
+    unifiedAppId: unified.appId,
+    // Наружу — только факт «секрет задан», не значение
+    unifiedAppSecretFilled: !!unified.appSecret,
+    unifiedConfigId: unified.configId,
+    unifiedRedirectUri: unified.redirectUri,
+    unifiedTargetUsername: unified.targetUsername,
+    unifiedAppIdSource: unified.appIdSource,
+    unifiedAppSecretSource: unified.appSecretSource,
+    unifiedConfigIdSource: unified.configIdSource,
+    unifiedRedirectUriSource: unified.redirectUriSource,
+    unifiedTargetUsernameSource: unified.targetUsernameSource,
     lastRunAt: isoDate(settings.lastRunAt),
     nextRunAt: isoDate(settings.nextRunAt),
     lastReport: str(settings.lastReport),
@@ -830,7 +889,12 @@ export async function instagramBoard(payload: Payload, requestOrigin = ''): Prom
       label: str(account.label),
       username: normalizeInstagramUsername(account.username),
       igUserId: str(account.igUserId),
-      apiMode: str(account.apiMode) === 'facebook' ? 'facebook' : 'instagram',
+      apiMode:
+        str(account.apiMode) === 'facebook'
+          ? 'facebook'
+          : str(account.apiMode) === 'unified'
+            ? 'unified'
+            : 'instagram',
       enabled: account.enabled === true,
       destinationChatId: str(account.destinationChatId),
       tokenFilled: !!str(account.accessToken).trim(),
@@ -840,6 +904,8 @@ export async function instagramBoard(payload: Payload, requestOrigin = ''): Prom
       lastError: str(account.lastError),
       tokenRefreshedAt: isoDate(account.tokenRefreshedAt),
       tokenExpiresAt: isoDate(account.tokenExpiresAt),
+      tokenNonExpiring: account.tokenNonExpiring === true,
+      oauthConfigId: str(account.oauthConfigId),
       tokenRefreshError: shortText(account.tokenRefreshError),
     })),
     recent: mirrors.map((mirror) => ({
@@ -874,6 +940,16 @@ export interface InstagramSettingsInput {
   /** Пусто — использовать адрес текущего домена CRM */
   oauthRedirectUri?: string
   oauthScopes?: string
+  /** Meta App ID приложения для Unified Login (не секрет) */
+  unifiedAppId?: string
+  /** Meta App Secret: пустая строка не стирает сохранённый секрет */
+  unifiedAppSecret?: string
+  /** config_id конфигурации Facebook Login for Business */
+  unifiedConfigId?: string
+  /** Пусто — адрес, зарегистрированный в Meta для N15 */
+  unifiedRedirectUri?: string
+  /** Какой Instagram-аккаунт подключать, если доступно несколько */
+  unifiedTargetUsername?: string
 }
 
 export async function saveInstagramSettings(payload: Payload, input: InstagramSettingsInput): Promise<void> {
@@ -889,6 +965,15 @@ export async function saveInstagramSettings(payload: Payload, input: InstagramSe
   }
   if (typeof input.oauthRedirectUri === 'string') data.oauthRedirectUri = input.oauthRedirectUri.trim()
   if (typeof input.oauthScopes === 'string') data.oauthScopes = input.oauthScopes.trim()
+  if (typeof input.unifiedAppId === 'string') data.unifiedAppId = input.unifiedAppId.trim()
+  if (typeof input.unifiedAppSecret === 'string' && input.unifiedAppSecret.trim()) {
+    data.unifiedAppSecret = input.unifiedAppSecret.trim()
+  }
+  if (typeof input.unifiedConfigId === 'string') data.unifiedConfigId = input.unifiedConfigId.trim()
+  if (typeof input.unifiedRedirectUri === 'string') data.unifiedRedirectUri = input.unifiedRedirectUri.trim()
+  if (typeof input.unifiedTargetUsername === 'string') {
+    data.unifiedTargetUsername = normalizeInstagramUsername(input.unifiedTargetUsername)
+  }
   if (Object.keys(data).length) {
     await payload.updateGlobal({ slug: 'instagram-settings', data, overrideAccess: true })
   }
@@ -920,7 +1005,9 @@ export async function saveInstagramAccount(
     if (label) data.label = label
     if (username) data.username = username
     if (igUserId) data.igUserId = igUserId
-    if (input.apiMode === 'instagram' || input.apiMode === 'facebook') data.apiMode = input.apiMode
+    if (input.apiMode === 'instagram' || input.apiMode === 'facebook' || input.apiMode === 'unified') {
+      data.apiMode = input.apiMode
+    }
     if (typeof input.enabled === 'boolean') data.enabled = input.enabled
     if (typeof input.destinationChatId === 'string') data.destinationChatId = input.destinationChatId.trim()
     if (typeof input.publishExistingOnFirstRun === 'boolean') data.publishExistingOnFirstRun = input.publishExistingOnFirstRun
@@ -947,7 +1034,12 @@ export async function saveInstagramAccount(
       label,
       username,
       igUserId,
-      apiMode: input.apiMode === 'facebook' ? 'facebook' : 'instagram',
+      apiMode:
+        input.apiMode === 'facebook'
+          ? 'facebook'
+          : input.apiMode === 'unified'
+            ? 'unified'
+            : 'instagram',
       enabled: input.enabled === true,
       destinationChatId: (input.destinationChatId || '').trim(),
       publishExistingOnFirstRun: input.publishExistingOnFirstRun === true,
@@ -965,8 +1057,15 @@ export interface InstagramOAuthAccountInput {
   igUserId: string
   username: string
   accessToken: string
-  /** Срок жизни долгоживущего токена в секундах */
-  expiresIn: number
+  /** Способ, которым получен токен: Instagram Login или Unified Login */
+  method?: InstagramOAuthMethod
+  /**
+   * Срок жизни токена в секундах. Для unified: 0 — бессрочный, null —
+   * Meta не указала срок. Для instagram: пусто — стандартные 60 дней.
+   */
+  expiresIn?: number | null
+  /** config_id, с которым получен токен Unified Login */
+  oauthConfigId?: string
 }
 
 export type InstagramOAuthAccountResult =
@@ -978,9 +1077,10 @@ export type InstagramOAuthAccountResult =
  *
  * Новый аккаунт создаётся выключенным: администратор сам решит, когда начать
  * выгрузку. Если аккаунт с таким Instagram User ID уже есть, обновляется
- * только токен и срок его действия — галочки, канал, название и режим
- * первого запуска не меняются. Аккаунт в режиме Facebook Login не трогаем
- * вовсе: его привязка живёт отдельно (это защищает офисную страницу).
+ * только токен, способ доступа и срок его действия — галочки, канал,
+ * название и режим первого запуска не меняются. Аккаунт в режиме Facebook
+ * Login не трогаем вовсе: его привязка живёт отдельно (это защищает офисную
+ * страницу).
  */
 export async function saveInstagramOAuthAccount(
   payload: Payload,
@@ -989,15 +1089,46 @@ export async function saveInstagramOAuthAccount(
   const igUserId = String(input.igUserId || '').trim()
   const username = normalizeInstagramUsername(input.username)
   const accessToken = String(input.accessToken || '').trim()
+  const method: InstagramOAuthMethod = input.method === 'unified' ? 'unified' : 'instagram'
 
   if (!/^\d+$/.test(igUserId)) return { ok: false, error: 'Instagram не вернул числовой User ID' }
   if (!username) return { ok: false, error: 'Instagram не вернул имя аккаунта' }
   if (!accessToken) return { ok: false, error: 'Instagram не вернул токен доступа' }
 
-  const expiresIn = Math.max(0, Math.round(input.expiresIn)) || INSTAGRAM_LONG_LIVED_TOKEN_SECONDS
+  // Unified Login: 0 от Meta — бессрочный токен; отсутствие значения —
+  // срок неизвестен. Instagram Login всегда долгоживущий, по умолчанию 60 дней.
+  const rawExpires =
+    typeof input.expiresIn === 'number' && Number.isFinite(input.expiresIn)
+      ? Math.max(0, Math.round(input.expiresIn))
+      : null
+  const expiresIn =
+    method === 'unified'
+      ? rawExpires
+      : rawExpires && rawExpires > 0
+        ? rawExpires
+        : INSTAGRAM_LONG_LIVED_TOKEN_SECONDS
+  const nonExpiring = method === 'unified' && expiresIn === 0
+
   const now = new Date()
+  const expiresAt =
+    typeof expiresIn === 'number' && expiresIn > 0
+      ? new Date(now.getTime() + expiresIn * 1000).toISOString()
+      : null
+  const oauthConfigId = method === 'unified' ? String(input.oauthConfigId || '').trim() : ''
+
   const accounts = await loadAccounts(payload)
   const existing = accounts.find((account) => str(account.igUserId).trim() === igUserId)
+
+  const tokenFields = {
+    apiMode: method,
+    accessToken,
+    tokenRefreshedAt: now.toISOString(),
+    tokenExpiresAt: expiresAt,
+    tokenNonExpiring: nonExpiring,
+    oauthConfigId,
+    tokenRefreshError: '',
+    lastError: '',
+  }
 
   if (existing) {
     if (str(existing.apiMode) === 'facebook') {
@@ -1006,13 +1137,7 @@ export async function saveInstagramOAuthAccount(
     await payload.update({
       collection: 'instagram-accounts',
       id: existing.id as number,
-      data: {
-        accessToken,
-        tokenRefreshedAt: now.toISOString(),
-        tokenExpiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString(),
-        tokenRefreshError: '',
-        lastError: '',
-      },
+      data: tokenFields,
       overrideAccess: true,
     })
     return { ok: true, id: Number(existing.id), created: false, updated: true, unchanged: false, username }
@@ -1036,15 +1161,11 @@ export async function saveInstagramOAuthAccount(
       label: `@${username}`,
       username,
       igUserId,
-      apiMode: 'instagram',
       enabled: false,
       destinationChatId: '',
       publishExistingOnFirstRun: false,
       initialPostLimit: 1,
-      accessToken,
-      tokenRefreshedAt: now.toISOString(),
-      tokenExpiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString(),
-      lastError: '',
+      ...tokenFields,
     },
     overrideAccess: true,
   })
@@ -1074,7 +1195,10 @@ export async function testInstagramAccount(payload: Payload, id: number): Promis
 
   try {
     const base = graphBase(account)
+    const unified = resolveInstagramUnifiedOAuthConfig(await loadSettings(payload))
+    const secret = str(account.apiMode) === 'unified' ? unified.appSecret : ''
     const params = new URLSearchParams({ fields: 'id,username', access_token: token })
+    if (secret) addAppSecretProof(params, token, secret)
     const profile = await graphGet(`${base}/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}?${params.toString()}`, token)
     if (!profile.ok || asRecord(profile.json?.error).message) {
       const error = graphError(profile)
@@ -1090,6 +1214,7 @@ export async function testInstagramAccount(payload: Payload, id: number): Promis
     // Отдельно проверяем чтение публикаций: без права instagram_business_basic
     // профиль читается, а media — нет
     const mediaParams = new URLSearchParams({ fields: 'id,media_type', limit: '3', access_token: token })
+    if (secret) addAppSecretProof(mediaParams, token, secret)
     const media = await graphGet(`${base}/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}/media?${mediaParams.toString()}`, token)
     if (!media.ok || asRecord(media.json?.error).message) {
       const error = graphError(media)

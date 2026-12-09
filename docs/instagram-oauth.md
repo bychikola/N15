@@ -4,6 +4,11 @@
 Instagram», входит на www.instagram.com, разрешает доступ — CRM сама получает
 Instagram User ID, имя аккаунта и долгоживущий токен и затем продлевает его.
 
+> Второй официальный способ — **Instagram API with Unified Login** (Facebook
+> Login for Business, `config_id`, токен системного пользователя) — описан в
+> [instagram-unified-login.md](instagram-unified-login.md). Способы независимы:
+> этот документ и существующее подключение не меняются.
+
 Реализация:
 
 - `src/lib/instagram-oauth.ts` — OAuth-обмен, подписанный `state`, профиль;

@@ -13,7 +13,7 @@ import {
   type InstagramAccountInput,
   type InstagramSettingsInput,
 } from '@/lib/instagram-service'
-import { publicRequestOrigin } from '@/lib/instagram-oauth'
+import { checkMetaApiReachability, publicRequestOrigin } from '@/lib/instagram-oauth'
 
 /**
  * «Instagram → Telegram» — раздел администратора.
@@ -103,6 +103,12 @@ export async function POST(req: NextRequest) {
     if (action === 'syncNow') {
       const result = await runInstagramSweep(payload)
       return NextResponse.json({ ok: true, result, board: await board() })
+    }
+
+    if (action === 'testMetaApi') {
+      // Проверка сети сервера: без токенов и секретов, только доступность хостов
+      const checks = await checkMetaApiReachability()
+      return NextResponse.json({ ok: true, checks })
     }
 
     return NextResponse.json({ error: 'Неизвестное действие' }, { status: 400 })

@@ -83,7 +83,7 @@ export const InstagramAccounts: CollectionConfig = {
       })),
       admin: {
         description:
-          'Instagram Login — отдельный вход через Instagram (токен graph.instagram.com). Facebook Login — если аккаунт уже привязан к странице Facebook и выдан токен graph.facebook.com. Существующую привязку менять не нужно.',
+          'Instagram Login — отдельный вход через Instagram (токен graph.instagram.com). Facebook Login — если аккаунт уже привязан к странице Facebook и выдан токен graph.facebook.com. Unified Login — токен системного пользователя бизнес-портфолио (Instagram API with Unified Login, graph.facebook.com). Существующую привязку менять не нужно.',
       },
     },
     {
@@ -95,7 +95,7 @@ export const InstagramAccounts: CollectionConfig = {
       admin: {
         autoComplete: 'new-password',
         description:
-          'Долгоживущий токен с правом instagram_business_basic (Instagram Login) или instagram_basic + pages_read_engagement (Facebook Login). Токен не показывается: чтобы не менять его, оставьте поле пустым.',
+          'Долгоживущий токен с правом instagram_business_basic (Instagram Login), instagram_basic + pages_read_engagement (Facebook Login) или токен системного пользователя Unified Login с правом instagram_basic. Токен не показывается: чтобы не менять его, оставьте поле пустым.',
       },
     },
     {
@@ -137,7 +137,27 @@ export const InstagramAccounts: CollectionConfig = {
       admin: {
         readOnly: true,
         date: { pickerAppearance: 'dayAndTime' },
-        description: 'Для Instagram Login: долгоживущий токен продлевается автоматически примерно за 30 дней до этой даты',
+        description:
+          'Для Instagram Login: долгоживущий токен продлевается автоматически примерно за 30 дней до этой даты. Для Unified Login: срок задаёт конфигурация Meta; пусто — бессрочный токен или срок не указан.',
+      },
+    },
+    {
+      name: 'tokenNonExpiring',
+      type: 'checkbox',
+      label: 'Токен без срока действия',
+      defaultValue: false,
+      admin: {
+        readOnly: true,
+        description: 'Unified Login: Meta вернула expires_in = 0 — токен системного пользователя бессрочный',
+      },
+    },
+    {
+      name: 'oauthConfigId',
+      type: 'text',
+      label: 'Configuration ID (config_id)',
+      admin: {
+        readOnly: true,
+        description: 'С какой конфигурацией Unified Login получен токен — для аудита и перевыпуска',
       },
     },
     {

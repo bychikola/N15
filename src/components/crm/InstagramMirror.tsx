@@ -30,7 +30,19 @@ interface AccountUi {
   lastError: string
   tokenRefreshedAt: string | null
   tokenExpiresAt: string | null
+  tokenNonExpiring: boolean
+  oauthConfigId: string
   tokenRefreshError: string
+}
+
+interface MetaCheckUi {
+  key: string
+  label: string
+  url: string
+  reachable: boolean
+  status: number
+  ms: number
+  error?: string
 }
 
 type OAuthSource = 'settings' | 'env' | 'request' | 'default'
@@ -68,6 +80,17 @@ interface BoardUi {
   oauthRedirectUriSource: OAuthSource | null
   oauthScopes: string
   oauthScopesSource: OAuthSource
+  unifiedConfigured: boolean
+  unifiedAppId: string
+  unifiedAppSecretFilled: boolean
+  unifiedConfigId: string
+  unifiedRedirectUri: string
+  unifiedTargetUsername: string
+  unifiedAppIdSource: OAuthSource | null
+  unifiedAppSecretSource: OAuthSource | null
+  unifiedConfigIdSource: OAuthSource | null
+  unifiedRedirectUriSource: OAuthSource | null
+  unifiedTargetUsernameSource: OAuthSource
   lastRunAt: string | null
   nextRunAt: string | null
   lastReport: string
@@ -241,6 +264,58 @@ const oauthNotice = (params: URLSearchParams): { kind: 'ok' | 'warn'; text: stri
       text: `Instagram подключён: ${who}. User ID и долгоживущий токен получены автоматически. Аккаунт добавлен выключенным — включите «Выгружать публикации» и сохраните, когда будете готовы.`,
     }
   }
+  if (code === 'unified_connected') {
+    const result = params.get('result') || ''
+    if (result === 'unchanged') {
+      return { kind: 'ok', text: `${who} уже подключён через Facebook Login. Настройки не изменены.` }
+    }
+    if (result === 'updated') {
+      return {
+        kind: 'ok',
+        text: `Токен Unified Login обновлён для ${who}. Галочки, канал и название аккаунта не менялись. Публикации читаются через graph.facebook.com.`,
+      }
+    }
+    return {
+      kind: 'ok',
+      text: `Instagram подключён через Unified Login: ${who}. Получен токен системного пользователя, чтение публикаций проверено. Аккаунт добавлен выключенным — включите «Выгружать публикации» и сохраните, когда будете готовы.`,
+    }
+  }
+  if (code === 'unified_not_configured') {
+    return {
+      kind: 'warn',
+      text: 'Сначала заполните Meta App ID, Meta App Secret и Configuration ID в блоке «Приложение Meta (Unified Login)» и сохраните настройки.',
+    }
+  }
+  if (code === 'unified_network') {
+    return {
+      kind: 'warn',
+      text: 'Сервер не смог связаться с graph.facebook.com: обмен кода не выполнен. Это сетевое ограничение хостинга — нужен исходящий HTTPS к facebook.com. Проверьте доступность кнопкой «Проверить доступ к API Meta с сервера».',
+    }
+  }
+  if (code === 'unified_exchange') {
+    return {
+      kind: 'warn',
+      text: 'Meta не приняла код авторизации Unified Login. Проверьте Meta App ID, App Secret, Configuration ID и точное совпадение Redirect URI с настройкой в Meta.',
+    }
+  }
+  if (code === 'unified_no_account') {
+    return {
+      kind: 'warn',
+      text: 'Токен получен, но бизнес-портфолио не выделило приложению ни одного Instagram-аккаунта. Проверьте в Meta, что в конфигурации Unified Login выбран аккаунт @nedvizhimost_15, и повторите вход.',
+    }
+  }
+  if (code === 'unified_choose') {
+    return {
+      kind: 'warn',
+      text: 'Системному пользователю доступно несколько Instagram-аккаунтов, и целевой не найден. Укажите нужный аккаунт в поле «Целевой аккаунт Instagram» и повторите подключение.',
+    }
+  }
+  if (code === 'unified_media') {
+    return {
+      kind: 'warn',
+      text: 'Токен получен, но публикации не читаются: в конфигурации Meta не хватает права instagram_basic или аккаунт не выделен системному пользователю.',
+    }
+  }
   if (code === 'exists') {
     return {
       kind: 'warn',
@@ -256,13 +331,13 @@ const oauthNotice = (params: URLSearchParams): { kind: 'ok' | 'warn'; text: stri
   if (code === 'state') {
     return {
       kind: 'warn',
-      text: 'Ссылка авторизации устарела или открыта не тем администратором. Запустите подключение заново из CRM.',
+      text: 'Ссылка авторизации устарела, уже использована или открыта не тем администратором. Запустите подключение заново из CRM.',
     }
   }
   if (code === 'denied') {
     return {
       kind: 'warn',
-      text: 'Вход в Instagram отменён или разрешение не выдано. Попробуйте «Подключить Instagram» ещё раз.',
+      text: 'Вход отменён или разрешение не выдано. Попробуйте подключить аккаунт ещё раз.',
     }
   }
   if (code === 'exchange') {
@@ -276,6 +351,9 @@ const oauthNotice = (params: URLSearchParams): { kind: 'ok' | 'warn'; text: stri
       kind: 'warn',
       text: 'Токен получен, но не удалось прочитать профиль Instagram. Убедитесь, что аккаунт профессиональный (Business/Creator), и повторите подключение.',
     }
+  }
+  if (code === 'method') {
+    return { kind: 'warn', text: 'Неизвестный способ подключения Instagram. Запустите вход заново из CRM.' }
   }
   if (code === 'save') {
     return {
@@ -305,9 +383,15 @@ export const InstagramMirror: FC = () => {
     oauthAppSecret: '',
     oauthRedirectUri: '',
     oauthScopes: '',
+    unifiedAppId: '',
+    unifiedAppSecret: '',
+    unifiedConfigId: '',
+    unifiedRedirectUri: '',
+    unifiedTargetUsername: '',
   })
   // Адрес, на котором сейчас открыт CRM: по нему считается Redirect URI
   const [currentOrigin, setCurrentOrigin] = useState('')
+  const [metaChecks, setMetaChecks] = useState<MetaCheckUi[] | null>(null)
   const [drafts, setDrafts] = useState<Record<number, AccountDraft>>({})
   const [newAccount, setNewAccount] = useState<AccountDraft>(() =>
     emptyAccount({ label: 'N15 Realty', username: 'n15.realty' }),
@@ -328,6 +412,13 @@ export const InstagramMirror: FC = () => {
       oauthAppSecret: '',
       oauthRedirectUri: next.oauthRedirectUriSource === 'settings' ? next.oauthRedirectUri : '',
       oauthScopes: next.oauthScopesSource === 'settings' ? next.oauthScopes : '',
+      unifiedAppId: next.unifiedAppIdSource === 'settings' ? next.unifiedAppId : '',
+      unifiedAppSecret: '',
+      unifiedConfigId: next.unifiedConfigIdSource === 'settings' ? next.unifiedConfigId : '',
+      unifiedRedirectUri:
+        next.unifiedRedirectUriSource === 'settings' ? next.unifiedRedirectUri : '',
+      unifiedTargetUsername:
+        next.unifiedTargetUsernameSource === 'settings' ? next.unifiedTargetUsername : '',
     })
     const nextDrafts: Record<number, AccountDraft> = {}
     for (const account of next.accounts) nextDrafts[account.id] = draftFromAccount(account)
@@ -348,6 +439,7 @@ export const InstagramMirror: FC = () => {
         error?: string
         board?: BoardUi
         test?: TestUi
+        checks?: MetaCheckUi[]
         result?: { sent?: number; skipped?: number; errors?: number; report?: string[] }
       }
       if (!res.ok) throw new Error(data.error || 'Не удалось выполнить действие')
@@ -414,6 +506,13 @@ export const InstagramMirror: FC = () => {
           ...(settings.oauthAppSecret.trim() ? { oauthAppSecret: settings.oauthAppSecret.trim() } : {}),
           oauthRedirectUri: settings.oauthRedirectUri.trim(),
           oauthScopes: settings.oauthScopes.trim(),
+          unifiedAppId: settings.unifiedAppId.trim(),
+          ...(settings.unifiedAppSecret.trim()
+            ? { unifiedAppSecret: settings.unifiedAppSecret.trim() }
+            : {}),
+          unifiedConfigId: settings.unifiedConfigId.trim(),
+          unifiedRedirectUri: settings.unifiedRedirectUri.trim(),
+          unifiedTargetUsername: settings.unifiedTargetUsername.trim(),
         },
       },
       'saveSettings',
@@ -423,11 +522,24 @@ export const InstagramMirror: FC = () => {
     setNotice({ kind: 'ok', text: 'Настройки сохранены' })
   }, [action, applyBoard, settings])
 
-  /** Официальный вход Instagram: браузер уходит на www.instagram.com */
-  const connectInstagram = useCallback(() => {
+  /**
+   * Официальный вход: браузер уходит на страницу Meta.
+   * instagram — www.instagram.com (Business Login for Instagram);
+   * unified — www.facebook.com (Facebook Login for Business, config_id).
+   */
+  const connectInstagram = useCallback((method: 'instagram' | 'unified') => {
     setNotice(null)
-    window.location.href = '/api/platforms/instagram/oauth/start'
+    window.location.href =
+      method === 'unified'
+        ? '/api/platforms/instagram/oauth/start?method=unified'
+        : '/api/platforms/instagram/oauth/start'
   }, [])
+
+  /** Проверка доступности официальных хостов Meta с сервера (без токенов) */
+  const testMetaApi = useCallback(async () => {
+    const data = await action({ action: 'testMetaApi' }, 'testMetaApi')
+    if (data?.checks) setMetaChecks(data.checks)
+  }, [action])
 
   const saveAccount = useCallback(
     async (id?: number) => {
@@ -723,7 +835,11 @@ export const InstagramMirror: FC = () => {
           </div>
         )}
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
-          <button style={btnGold} onClick={connectInstagram} disabled={!!busy || !board?.oauthConfigured}>
+          <button
+            style={btnGold}
+            onClick={() => connectInstagram('instagram')}
+            disabled={!!busy || !board?.oauthConfigured}
+          >
             Подключить Instagram
           </button>
           {!board?.oauthConfigured ? (
@@ -811,6 +927,176 @@ export const InstagramMirror: FC = () => {
         </div>
       </div>
 
+      {/* --- Unified Login: отдельный способ подключения --- */}
+      <div style={{ marginTop: 16, border: '1px solid #d9cfbf', borderRadius: 9, padding: '12px 14px', background: '#f7f4ed' }}>
+        <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Подключить через Unified Login</div>
+        <p style={{ margin: '6px 0 0', fontSize: 11, color: '#5f5a51', lineHeight: 1.6, maxWidth: 820 }}>
+          Официальный способ Meta для новых приложений: Facebook Login for Business с Configuration ID. Вход идёт на
+          facebook.com; сервер получает токен системного пользователя бизнес-портфолио, находит Instagram-аккаунт и
+          проверяет чтение публикаций через graph.facebook.com. Существующий Instagram Login, офисная страница и
+          настройки Telegram не меняются.
+        </p>
+        <p style={{ margin: '6px 0 0', fontSize: 11, color: '#5f5a51', lineHeight: 1.6, maxWidth: 820 }}>
+          Права задаются не в CRM, а в конфигурации Meta: для чтения публикаций достаточно instagram_basic. Сообщения,
+          комментарии, публикация и реклама не запрашиваются. Срок жизни токена системного пользователя тоже определяет
+          конфигурация Meta.
+        </p>
+        <div style={{ marginTop: 8, fontSize: 10, color: '#6f6a61', lineHeight: 1.6 }}>
+          Redirect URI, который должен быть указан в конфигурации Unified Login:
+          <div style={{ marginTop: 4 }}>
+            <code
+              style={{
+                display: 'inline-block',
+                padding: '4px 8px',
+                borderRadius: 6,
+                background: '#fff',
+                border: '1px solid #e8dfd0',
+                fontSize: 10,
+                color: '#25241f',
+                wordBreak: 'break-all',
+              }}
+            >
+              {board?.unifiedRedirectUri || '—'}
+            </code>
+          </div>
+          <span style={{ display: 'block', marginTop: 3 }}>
+            Источник адреса: {sourceLabel(board?.unifiedRedirectUriSource)}.
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+          <button
+            style={btnGold}
+            onClick={() => connectInstagram('unified')}
+            disabled={!!busy || !board?.unifiedConfigured}
+          >
+            Подключить через Unified Login
+          </button>
+          {!board?.unifiedConfigured ? (
+            <span style={{ fontSize: 10, color: '#8b5a2b' }}>
+              Сначала вставьте Meta App Secret в блоке «Приложение Meta (Unified Login)» и сохраните.
+            </span>
+          ) : (
+            <span style={{ fontSize: 10, color: '#777267' }}>
+              Откроется страница Facebook/Instagram; пароль вводится только там.
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button style={btnQuiet} onClick={() => void testMetaApi()} disabled={!!busy}>
+            {busy === 'testMetaApi' ? 'Проверяем…' : 'Проверить доступ к API Meta с сервера'}
+          </button>
+          <span style={{ fontSize: 10, color: '#777267' }}>Без токенов и публикаций: только доступность хостов.</span>
+        </div>
+        {metaChecks && (
+          <div style={{ marginTop: 8, display: 'grid', gap: 4 }}>
+            {metaChecks.map((check) => (
+              <div
+                key={check.key}
+                style={{ fontSize: 10, lineHeight: 1.5, color: check.reachable ? '#3f6b34' : '#9b4e43' }}
+              >
+                {check.reachable ? '✓' : '✕'} {check.label} —{' '}
+                {check.reachable ? `HTTP ${check.status}, ${check.ms} мс` : 'нет связи с сервера'}
+              </div>
+            ))}
+            {metaChecks.some((check) => check.key.startsWith('unified') && !check.reachable) && (
+              <div style={{ marginTop: 2, fontSize: 10, color: '#8b5a2b', lineHeight: 1.5 }}>
+                Unified Login не сможет завершиться на этом сервере: обмен кода и чтение публикаций идут через
+                graph.facebook.com. Нужен исходящий HTTPS к facebook.com. Instagram Login при этом продолжает
+                работать.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* --- Реквизиты приложения Meta для Unified Login --- */}
+      <div style={{ marginTop: 12, border: '1px solid #f2ece1', borderRadius: 9, padding: '12px 14px', background: '#fdfbf7' }}>
+        <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Приложение Meta (Unified Login)</div>
+        <div style={{ marginTop: 3, fontSize: 11, color: '#6f6a61', lineHeight: 1.6, maxWidth: 820 }}>
+          Приложение N15 Realty Connect. Meta App ID и Configuration ID не секретны; Meta App Secret хранится только на
+          сервере и не возвращается через API. Пустое поле не стирает сохранённый секрет.
+        </div>
+        <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
+          <div>
+            <label style={labelStyle}>Meta App ID</label>
+            <input
+              aria-label="Meta App ID"
+              style={inputStyle}
+              value={settings.unifiedAppId}
+              onChange={(event) => setSettings((prev) => ({ ...prev, unifiedAppId: event.target.value }))}
+              placeholder={board?.unifiedAppId || '1535659078624578'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267' }}>
+              Сейчас: {sourceLabel(board?.unifiedAppIdSource)} — {board?.unifiedAppId || '—'}.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>
+              Meta App Secret{' '}
+              {board?.unifiedAppSecretFilled ? '(сохранён — оставьте пустым, чтобы не менять)' : ''}
+            </label>
+            <input
+              aria-label="Meta App Secret"
+              type="password"
+              autoComplete="new-password"
+              style={inputStyle}
+              value={settings.unifiedAppSecret}
+              onChange={(event) => setSettings((prev) => ({ ...prev, unifiedAppSecret: event.target.value }))}
+              placeholder={board?.unifiedAppSecretFilled ? '••••••••' : 'Секрет приложения из Meta'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267' }}>
+              Сейчас: {sourceLabel(board?.unifiedAppSecretSource)}. Значение не показывается.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>Configuration ID (config_id)</label>
+            <input
+              aria-label="Configuration ID"
+              style={inputStyle}
+              value={settings.unifiedConfigId}
+              onChange={(event) => setSettings((prev) => ({ ...prev, unifiedConfigId: event.target.value }))}
+              placeholder={board?.unifiedConfigId || '1837428764247741'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267' }}>
+              Сейчас: {sourceLabel(board?.unifiedConfigIdSource)} — {board?.unifiedConfigId || '—'}.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>Redirect URI</label>
+            <input
+              aria-label="Redirect URI Unified Login"
+              style={inputStyle}
+              value={settings.unifiedRedirectUri}
+              onChange={(event) => setSettings((prev) => ({ ...prev, unifiedRedirectUri: event.target.value }))}
+              placeholder={board?.unifiedRedirectUri || 'https://n15-realty.ru/api/platforms/instagram/oauth/callback'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+              Пусто — {board?.unifiedRedirectUri || 'адрес приложения N15'}. Должен буквально совпадать с Redirect URI
+              в конфигурации Meta.
+            </div>
+          </div>
+          <div>
+            <label style={labelStyle}>Целевой аккаунт Instagram</label>
+            <input
+              aria-label="Целевой аккаунт Instagram"
+              style={inputStyle}
+              value={settings.unifiedTargetUsername}
+              onChange={(event) => setSettings((prev) => ({ ...prev, unifiedTargetUsername: event.target.value }))}
+              placeholder={board?.unifiedTargetUsername || 'nedvizhimost_15'}
+            />
+            <div style={{ marginTop: 4, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+              Без @. Если доступно несколько аккаунтов, подключается этот. Сейчас:{' '}
+              {sourceLabel(board?.unifiedTargetUsernameSource)} — {board?.unifiedTargetUsername || '—'}.
+            </div>
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button style={btnGold} onClick={() => void saveSettings()} disabled={!!busy}>
+            {busy === 'saveSettings' ? 'Сохраняем…' : 'Сохранить настройки Unified Login'}
+          </button>
+        </div>
+      </div>
+
       {/* --- Аккаунты-источники --- */}
       <div style={{ marginTop: 18 }}>
         <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Источники публикаций</div>
@@ -864,6 +1150,7 @@ export const InstagramMirror: FC = () => {
                     <select aria-label="Способ доступа" style={inputStyle} value={draft.apiMode} onChange={(event) => patch({ apiMode: event.target.value })}>
                       <option value="instagram">Instagram Login (graph.instagram.com)</option>
                       <option value="facebook">Facebook Login (graph.facebook.com)</option>
+                      <option value="unified">Unified Login — системный пользователь (graph.facebook.com)</option>
                     </select>
                   </div>
                   <div>
@@ -933,6 +1220,16 @@ export const InstagramMirror: FC = () => {
                     ) : ''}
                   </div>
                 )}
+                {account.apiMode === 'unified' && (
+                  <div style={{ marginTop: 3, fontSize: 10, color: '#777267', lineHeight: 1.5 }}>
+                    {account.tokenNonExpiring
+                      ? 'Токен системного пользователя: бессрочный (так задано в конфигурации Meta).'
+                      : account.tokenExpiresAt
+                        ? `Токен системного пользователя действует до: ${fmtMoment(account.tokenExpiresAt)}. Продление — перевыпуск в бизнес-портфолио Meta.`
+                        : 'Meta не указала срок действия токена системного пользователя — проверьте конфигурацию Unified Login.'}
+                    {account.oauthConfigId ? ` · config_id: ${account.oauthConfigId}` : ''}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   <button style={btnGold} onClick={() => void saveAccount(account.id)} disabled={!!busy}>
@@ -965,8 +1262,9 @@ export const InstagramMirror: FC = () => {
         <div style={{ marginTop: 14, border: '1px dashed #d9cfbf', borderRadius: 9, padding: '12px 14px', background: '#fdfbf7' }}>
           <div style={{ fontSize: 13, color: '#25241f', fontWeight: 600 }}>Добавить аккаунт вручную</div>
           <div style={{ marginTop: 3, fontSize: 11, color: '#6f6a61' }}>
-            Обычно достаточно кнопки «Подключить Instagram» выше: она сама получает User ID и долгоживущий токен.
-            Ручной способ — запасной, если токен уже есть или аккаунт подключён через Facebook Login.
+            Обычно достаточно кнопок «Подключить Instagram» или «Подключить через Unified Login» выше: они сами
+            получают User ID и токен. Ручной способ — запасной, если токен уже есть, аккаунт подключён через Facebook
+            Login или выдан готовый токен системного пользователя.
           </div>
           <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
             <div>
@@ -986,6 +1284,7 @@ export const InstagramMirror: FC = () => {
               <select aria-label="Способ доступа" style={inputStyle} value={newAccount.apiMode} onChange={(event) => setNewAccount((prev) => ({ ...prev, apiMode: event.target.value }))}>
                 <option value="instagram">Instagram Login (graph.instagram.com)</option>
                 <option value="facebook">Facebook Login (graph.facebook.com)</option>
+                <option value="unified">Unified Login — системный пользователь (graph.facebook.com)</option>
               </select>
             </div>
             <div>

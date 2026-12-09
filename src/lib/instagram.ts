@@ -12,12 +12,19 @@
  * статусов — в instagram-service.ts.
  */
 
-/** Режим доступа к Instagram API: официальный вход через Instagram или Facebook */
-export type InstagramApiMode = 'instagram' | 'facebook'
+/**
+ * Режим доступа к Instagram API:
+ * - instagram — Business Login for Instagram (graph.instagram.com);
+ * - facebook — Facebook Login, токен страницы (graph.facebook.com);
+ * - unified — Instagram API with Unified Login, токен системного пользователя
+ *   бизнес-портфолио (graph.facebook.com, /me/assigned_instagram_accounts).
+ */
+export type InstagramApiMode = 'instagram' | 'facebook' | 'unified'
 
 export const INSTAGRAM_API_MODE_LABELS: Record<InstagramApiMode, string> = {
   instagram: 'Instagram Login (graph.instagram.com)',
   facebook: 'Facebook Login (graph.facebook.com)',
+  unified: 'Unified Login — системный пользователь (graph.facebook.com)',
 }
 
 /** Ограничения Telegram Bot API, под которые режем подпись и альбом */

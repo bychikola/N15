@@ -29,6 +29,13 @@ const keepOAuthSecretIfEmpty: FieldHook = ({ value, originalDoc }) => {
   return current || value
 }
 
+// И для Meta App Secret приложения Unified Login
+const keepUnifiedSecretIfEmpty: FieldHook = ({ value, originalDoc }) => {
+  if (typeof value === 'string' && value.trim() !== '') return value
+  const current = (originalDoc as { unifiedAppSecret?: string } | undefined)?.unifiedAppSecret
+  return current || value
+}
+
 export const InstagramSettings: GlobalConfig = {
   slug: 'instagram-settings',
   label: 'Instagram → Telegram',
@@ -157,6 +164,79 @@ export const InstagramSettings: GlobalConfig = {
                 description:
                   'Через запятую. Для чтения публикаций достаточно instagram_business_basic. Расширяйте список только если Meta подтвердила дополнительные права.',
               },
+            },
+          ],
+        },
+        {
+          label: 'Unified Login',
+          fields: [
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'unifiedAppId',
+                  type: 'text',
+                  label: 'Meta App ID',
+                  admin: {
+                    description:
+                      'App ID приложения N15 Realty Connect (не Instagram App ID и не секрет). Пусто — используется 1535659078624578.',
+                  },
+                },
+                {
+                  name: 'unifiedConfigId',
+                  type: 'text',
+                  label: 'Configuration ID (config_id)',
+                  admin: {
+                    description:
+                      'ID конфигурации Facebook Login for Business из Meta → Instagram → API setup with Unified Login. Пусто — используется 1837428764247741.',
+                  },
+                },
+              ],
+            },
+            {
+              name: 'unifiedAppSecret',
+              type: 'text',
+              label: 'Meta App Secret',
+              access: { read: secretRead },
+              hooks: { beforeChange: [keepUnifiedSecretIfEmpty] },
+              admin: {
+                autoComplete: 'new-password',
+                description:
+                  'Секрет приложения N15 Realty Connect из Meta for Developers. Хранится только на сервере, не показывается и не возвращается через API. Чтобы не менять сохранённый секрет, оставьте поле пустым.',
+              },
+            },
+            {
+              name: 'unifiedRedirectUri',
+              type: 'text',
+              label: 'Redirect URI',
+              admin: {
+                description:
+                  'Должен буквально совпадать с Redirect URI в конфигурации Unified Login в Meta. Пусто — используется https://n15-realty.ru/api/platforms/instagram/oauth/callback.',
+              },
+            },
+            {
+              name: 'unifiedTargetUsername',
+              type: 'text',
+              label: 'Целевой аккаунт Instagram',
+              admin: {
+                description:
+                  'Без @. Если бизнес-портфолио выделило системному пользователю несколько аккаунтов, подключается этот. Пусто — nedvizhimost_15.',
+              },
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'unifiedPermissionsNote',
+                  type: 'text',
+                  label: 'Права',
+                  admin: {
+                    readOnly: true,
+                    description:
+                      'Права задаются не здесь, а в конфигурации Meta (config_id). Для чтения публикаций достаточно instagram_basic; сообщения, комментарии, публикация и реклама не нужны.',
+                  },
+                },
+              ],
             },
           ],
         },
