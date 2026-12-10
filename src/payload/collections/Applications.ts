@@ -11,6 +11,9 @@ import { FILL_TIME_FIELD, HONEYPOT_FIELD, MAX_MESSAGE, checkSpam } from '@/lib/f
 // Связь обращения с обезличенной карточкой посетителя сайта — для блока
 // «Активность на сайте» в карточке заявки (см. src/lib/visitor-tracking.ts)
 import { linkApplicationToVisitor } from '@/lib/visitor-tracking'
+// Уведомление ответственного агента о новой заявке и журнал недоставленных
+// (см. src/lib/application-notify.ts, collection application-deliveries)
+import { notifyNewApplication } from '@/lib/application-notify'
 
 /**
  * Источники заявок, которые приходят с форм сайта: у них обязательна галочка
@@ -115,6 +118,36 @@ export const Applications: CollectionConfig = {
       // по нормализованному номеру телефона. Работает для всех создателей
       // (гости не имеют доступа к коллекциям через REST — привязка на сервере).
       async ({ data, req }) => {
+        // Заявка с карточки объекта адресуется ответственному агенту этого
+        // объекта — тому же, кому АТС направляет звонок по объекту (см.
+        // src/lib/call-routing.ts). Ответственного назначает администратор,
+        // и клиент, оставивший заявку на просмотр, должен попасть к нему,
+        // а не в общую очередь. Заявку без объекта (подбор, оценка) не
+        // трогаем: её разбирает дежурный по очереди «Неразобранные» — при
+        // переводе в работу агент становится ответственным сам (см. LeadsList).
+        //
+        // Агента определяем до карточки клиента: тот же ответственный
+        // записывается и в контакт, чтобы в CRM заявка и клиент не расходились.
+        if (data.object && !data.agent) {
+          try {
+            const objRes = await req.payload.find({
+              collection: 'objects',
+              where: { id: { equals: data.object } },
+              limit: 1,
+              depth: 0,
+              overrideAccess: true,
+            })
+            // Поле читаем с overrideAccess: у объекта без ответственного
+            // агента оно пустое, и заявка остаётся нераспределённой
+            const objAgent = (objRes.docs[0] as { agent?: number | { id: number } } | undefined)?.agent
+            const agentId = typeof objAgent === 'object' && objAgent ? objAgent.id : objAgent
+            if (typeof agentId === 'number') data.agent = agentId
+          } catch (e) {
+            // Поиск агента не должен ломать создание заявки
+            console.error('attach object agent failed:', e)
+          }
+        }
+
         if (!data.customer && data.clientPhone) {
           const norm = String(data.clientPhone).replace(/[^\d+]/g, '')
           if (norm) {
@@ -138,6 +171,26 @@ export const Applications: CollectionConfig = {
               const customer = custRes.docs[0] as { id: number } | undefined
               if (customer) {
                 data.customer = customer.id
+              } else {
+                // Карточки клиента ещё нет — заводим контакт, иначе заявка
+                // в CRM остаётся без клиента, и в следующий раз его снова
+                // придётся заводить вручную. Имя: из формы (форма ЖК его
+                // спрашивает) или сам номер — заявку с сайта видно по номеру.
+                // Почту передаём, только если она похожа на адрес: иначе
+                // валидация customers отклонит всю карточку.
+                const email = typeof data.clientEmail === 'string' ? data.clientEmail.trim() : ''
+                const created = await req.payload.create({
+                  collection: 'customers',
+                  data: {
+                    name: String(data.clientName || '').trim() || norm,
+                    phone: norm,
+                    ...(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? { email } : {}),
+                    ...(typeof data.agent === 'number' ? { agent: data.agent } : {}),
+                  },
+                  depth: 0,
+                  overrideAccess: true,
+                })
+                data.customer = created.id
               }
               // Если такой пользователь уже зарегистрирован — заявка сразу
               // попадает в его личный кабинет и чат с агентом
@@ -151,33 +204,6 @@ export const Applications: CollectionConfig = {
             }
           }
         }
-
-        // Заявка с карточки объекта адресуется ответственному агенту этого
-        // объекта — тому же, кому АТС направляет звонок по объекту (см.
-        // src/lib/call-routing.ts). Ответственного назначает администратор,
-        // и клиент, оставивший заявку на просмотр, должен попасть к нему,
-        // а не в общую очередь. Заявку без объекта (подбор, оценка) не
-        // трогаем: её разбирает дежурный по очереди «Неразобранные» — при
-        // переводе в работу агент становится ответственным сам (см. LeadsList)
-        if (data.object && !data.agent) {
-          try {
-            const objRes = await req.payload.find({
-              collection: 'objects',
-              where: { id: { equals: data.object } },
-              limit: 1,
-              depth: 0,
-              overrideAccess: true,
-            })
-            // Поле читаем с overrideAccess: у объекта без ответственного
-            // агента оно пустое, и заявка остаётся нераспределённой
-            const objAgent = (objRes.docs[0] as { agent?: number | { id: number } } | undefined)?.agent
-            const agentId = typeof objAgent === 'object' && objAgent ? objAgent.id : objAgent
-            if (typeof agentId === 'number') data.agent = agentId
-          } catch (e) {
-            // Поиск агента не должен ломать создание заявки
-            console.error('attach object agent failed:', e)
-          }
-        }
         return data
       },
     ],
@@ -187,12 +213,20 @@ export const Applications: CollectionConfig = {
       // CRM у заявки появляется блок «Активность на сайте» (см.
       // src/lib/visitor-tracking.ts). Только для форм сайта: заявку, заведённую
       // сотрудником из CRM, со своим браузером связывать нельзя.
+      //
+      // Здесь же — уведомление ответственного агента о новой заявке
+      // (см. src/lib/application-notify.ts): письмо на почту агента, а для
+      // «Неразобранного» — на общий ящик агентства. Отправляем после ответа
+      // форме (setTimeout), чтобы SMTP не задерживал публичную форму, и
+      // отдельной транзакцией: в момент afterChange заявка ещё не закоммичена.
+      // Приём тот же, что в Users.afterChange при привязке старых заявок.
       async ({ doc, operation, req }) => {
         if (operation !== 'create') return
         if (!SITE_SOURCES.includes(String(doc.source))) return
+        const applicationId = Number(doc.id)
         try {
           await linkApplicationToVisitor(req.payload, {
-            applicationId: Number(doc.id),
+            applicationId,
             type: doc.type,
             headers: req.headers,
             userId: typeof doc.user === 'object' && doc.user ? Number(doc.user.id) : (doc.user as number | null),
@@ -200,6 +234,11 @@ export const Applications: CollectionConfig = {
         } catch (e) {
           // Связь не должна ломать создание заявки
           console.error('attach visitor failed:', e)
+        }
+        if (Number.isInteger(applicationId) && applicationId > 0) {
+          setTimeout(() => {
+            void notifyNewApplication(req.payload, applicationId)
+          }, 1500)
         }
       },
     ],

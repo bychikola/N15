@@ -88,6 +88,10 @@ import { InstagramMirrors } from './collections/InstagramMirrors'
 // «Мониторинг доступности»: журнал сбоев главной, каталога, карточек, API и
 // SSL с временем восстановления (см. src/lib/availability-service.ts)
 import { MonitoringIncidents } from './collections/MonitoringIncidents'
+// «Недоставленные заявки»: журнал уведомлений агентам, которые не ушли
+// (почта не подключена, SMTP не принял письмо). Сама заявка сохраняется в CRM
+// (см. src/lib/application-notify.ts)
+import { ApplicationDeliveries } from './collections/ApplicationDeliveries'
 import { seedInterregional } from '@/lib/interregional-service'
 // Перевод старых объектов на человекочитаемые публичные адреса
 // (см. src/lib/object-slug-backfill.ts)
@@ -160,7 +164,7 @@ export default buildConfig({
     abortOnLimit: true,
     responseOnLimit: `Файл больше ${PHOTO_MAX_LABEL} — допустимы ${PHOTO_FORMATS_LABEL} до ${PHOTO_MAX_LABEL}`,
   },
-  collections: [Users, Media, Objects, Agents, Applications, Tasks, Messages, Blog, News, NewsReviews, Pages, Customers, Emails, MailAttachments, AgentTasks, MarketListings, LegalDocuments, LegalReports, Advertisers, Advertisements, AdvertisingRequests, AdvertisingMaterials, BoardAds, BoardMaterials, Regions, Settlements, SiteVisits, Visitors, VisitorEvents, AnalyticsAccess, OwnerApplications, OwnerMaterials, OwnerManageLinks, SourceObjects, Developers, Complexes, ComplexDocuments, Reviews, InstagramAccounts, InstagramMirrors, MonitoringIncidents],
+  collections: [Users, Media, Objects, Agents, Applications, Tasks, Messages, Blog, News, NewsReviews, Pages, Customers, Emails, MailAttachments, AgentTasks, MarketListings, LegalDocuments, LegalReports, Advertisers, Advertisements, AdvertisingRequests, AdvertisingMaterials, BoardAds, BoardMaterials, Regions, Settlements, SiteVisits, Visitors, VisitorEvents, AnalyticsAccess, OwnerApplications, OwnerMaterials, OwnerManageLinks, SourceObjects, Developers, Complexes, ComplexDocuments, Reviews, InstagramAccounts, InstagramMirrors, MonitoringIncidents, ApplicationDeliveries],
   globals: [SiteSettings, MailSettings, AgentSettings, NewsSettings, PlatformSettings, InstagramSettings, ObjectSourceSettings, MonitoringSettings],
   editor: lexicalEditor(),
   i18n: {
