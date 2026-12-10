@@ -184,7 +184,9 @@ export default function ObjectCard({ obj, lang, t }: ObjectCardProps) {
             {!isOfficeObject && obj.agent?.photo?.url ? (
               <img src={obj.agent.photo.sizes?.thumbnail?.url || obj.agent.photo.url} alt={obj.agent.name} style={focalPosition(obj.agent.photo.focalPoint)} className="w-7 h-7 rounded-full object-cover" />
             ) : (
-              <span className="object-card__avatar w-7 h-7 rounded-full bg-[var(--n15-charcoal)] border border-[var(--n15-gold)]/20 flex items-center justify-center text-[10px] font-[family-name:var(--font-display)] text-[var(--n15-gold)]">
+              // Знак офиса — без засечек, как в заявке; инициалы агента
+              // остаются прежним фирменным шрифтом
+              <span className={`object-card__avatar w-7 h-7 rounded-full bg-[var(--n15-charcoal)] border border-[var(--n15-gold)]/20 flex items-center justify-center text-[10px] text-[var(--n15-gold)] ${isOfficeObject ? 'font-[family-name:var(--font-body)] tracking-[0.04em]' : 'font-[family-name:var(--font-display)]'}`}>
                 {isOfficeObject ? 'N15' : agentInitials}
               </span>
             )}

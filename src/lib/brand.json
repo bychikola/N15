@@ -6,17 +6,13 @@
   "logo": {
     "url": "/brand/logo.png",
     "width": 720,
-    "height": 403
+    "height": 315
   },
   "watermark": {
     "url": "/brand/watermark.png",
-    "version": 5,
+    "version": 6,
     "widthRatio": 0.24,
     "minWidth": 48,
-    "opacity": 0.78,
-    "shadowOpacity": 0.26,
-    "shadowBlurRatio": 0.035,
-    "outlineOpacity": 0.55,
-    "outlineWidthRatio": 0.006
+    "opacity": 0.78
   }
 }

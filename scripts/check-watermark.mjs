@@ -12,11 +12,12 @@
  * 1. Знак стоит по центру кадра — и по горизонтали, и по вертикали. Знак
  *    накладывает сервер прямо в файл (см. src/lib/watermark.ts), поэтому
  *    проверяется то, что видит посетитель. Место и вид знака известны: ширина —
- *    24% короткой стороны кадра, непрозрачность 0.78, тень и тёмный кант по
- *    контуру. Скрипт строит такую же модель и сверяет её узор с кадром в двух
- *    местах: по центру (где знак должен быть) и в правом нижнем углу (где он
- *    лежал до 24.09.2026 — плитки каталога обрезают кадр по краям, и оттуда
- *    знак пропадал целиком). Совпадение узора с моделью: у размеченных кадров
+ *    24% короткой стороны кадра, непрозрачность 0.78, только золотые штрихи
+ *    без тени, канта и рамки (обозначение из заявки Роспатента № 2026837025).
+ *    Скрипт строит такую же модель и сверяет её узор с кадром в двух местах:
+ *    по центру (где знак должен быть) и в правом нижнем углу (где он лежал до
+ *    24.09.2026 — плитки каталога обрезают кадр по краям, и оттуда знак
+ *    пропадал целиком). Совпадение узора с моделью: у размеченных кадров
  *    0.6–1.0, у чистых — до 0.2, порог проверки — 0.5. Целый прежний знак в
  *    углу (совпадение от 0.85) — ошибка; слабый след от него (у четырёх фото
  *    знак ложился дважды, и снят один слой) — только пометка в отчёте.
@@ -55,8 +56,12 @@ const OLD_CORNER_MARK = readFileSync(new URL('../public/img/watermark-v2.png', i
 const MARK_WIDTH_RATIO = BRAND.watermark.widthRatio
 const MARK_MIN_WIDTH = BRAND.watermark.minWidth
 const MARK_OPACITY = BRAND.watermark.opacity
-const MARK_SHADOW_OPACITY = BRAND.watermark.shadowOpacity
-const MARK_SHADOW_BLUR_RATIO = BRAND.watermark.shadowBlurRatio
+/**
+ * Паспорт прежних центральных знаков (wm=2…5): тень и кант, какими их клали.
+ * Нынешний знак лежит без них, поэтому для его модели тень не строится.
+ */
+const LEGACY_CENTER_SHADOW_OPACITY = 0.26
+const LEGACY_CENTER_SHADOW_BLUR_RATIO = 0.035
 /** Паспорт прежнего углового знака — им проверяется угол кадра */
 const OLD_MARK_MARGIN_RATIO = 0.04
 const OLD_MARK_OPACITY = 0.72
@@ -111,20 +116,26 @@ async function markLayer(mark, width, opacity, options = {}) {
   return { data: out, width: info.width, height: info.height }
 }
 
-/** Знак такого размера, каким его кладёт сервер, и место в кадре */
-async function markModel(mark, width, height, opacity = MARK_OPACITY) {
+/**
+ * Знак такого размера, каким его кладёт сервер. Нынешний знак — только слой
+ * золотых штрихов; у прежних знаков (shadow: true) дополнительно строится
+ * тень, чтобы узор совпал с тем, что лежит в файле.
+ */
+async function markModel(mark, width, height, { opacity = MARK_OPACITY, shadow = false } = {}) {
   const short = Math.min(width, height)
   const markWidth = Math.max(MARK_MIN_WIDTH, Math.round(short * MARK_WIDTH_RATIO))
-  const [layer, shadow, mask] = await Promise.all([
+  const [layer, shade, mask] = await Promise.all([
     markLayer(mark, markWidth, opacity),
-    markLayer(mark, markWidth, MARK_SHADOW_OPACITY, {
-      color: [0, 0, 0],
-      blur: Math.max(4, Math.round(markWidth * MARK_SHADOW_BLUR_RATIO)),
-    }),
+    shadow
+      ? markLayer(mark, markWidth, LEGACY_CENTER_SHADOW_OPACITY, {
+        color: [0, 0, 0],
+        blur: Math.max(4, Math.round(markWidth * LEGACY_CENTER_SHADOW_BLUR_RATIO)),
+      })
+      : null,
     // Маска штрихов: цвет знака и его форма без непрозрачности
     markLayer(mark, markWidth, 1),
   ])
-  return { layer, shadow, mask }
+  return { layer, shadow: shade, mask }
 }
 
 /** Место знака в кадре: по центру — нынешний знак, в правом нижнем углу — прежний */
@@ -166,7 +177,7 @@ function fit(img, info, layer, shadow, left, top) {
     for (let x = 0; x < layer.width; x++) {
       const li = (y * layer.width + x) * 4
       const mark = layer.data[li + 3] / 255
-      const shade = shadow.data[li + 3] / 255
+      const shade = shadow ? shadow.data[li + 3] / 255 : 0
       if (mark <= 0.3) continue
       if (!inside(left + x, top + y)) continue
       const at = ((top + y) * info.width + left + x) * info.channels
@@ -270,10 +281,13 @@ async function check(photo) {
 
   // Прежний знак с адресом (wm=3) лежал там же, по центру: если он ещё на
   // кадре, новый знак поверх не печатался — фото ждёт оригинал
-  const oldCenter = await markModel(OLD_CENTER_MARK, info.width, info.height)
+  const oldCenter = await markModel(OLD_CENTER_MARK, info.width, info.height, { shadow: true })
   const oldCenterFit = fit(data, info, oldCenter.layer, oldCenter.shadow, center.left, center.top)
 
-  const old = await markModel(OLD_CORNER_MARK, info.width, info.height, OLD_MARK_OPACITY)
+  const old = await markModel(OLD_CORNER_MARK, info.width, info.height, {
+    opacity: OLD_MARK_OPACITY,
+    shadow: true,
+  })
   const corner = markPlace(info.width, info.height, old.layer, true)
   const cornerFit = fit(data, info, old.layer, old.shadow, corner.left, corner.top)
 

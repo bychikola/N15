@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   description: `Премиальное агентство недвижимости ${BRAND_NAME}. Квартиры, дома, коммерческая недвижимость. Северная Осетия.`,
   keywords: ['недвижимость', 'Владикавказ', 'Осетия', 'квартиры', 'дома', BRAND_NAME],
-  icons: { icon: '/logo.svg' },
+  icons: { icon: '/brand/icon.png' },
   openGraph: {
     type: 'website',
     locale: 'ru_RU',

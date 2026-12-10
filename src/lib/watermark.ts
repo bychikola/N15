@@ -7,12 +7,13 @@ import { PHOTO_MIME_TYPES } from './photo-rules'
 import { BRAND_WATERMARK, BRAND_WATERMARK_URL, BRAND_WATERMARK_VERSION } from './brand'
 
 /**
- * Водяной знак на фотографиях объектов — утверждённое обозначение N15 по центру
- * кадра. Рисунок — public/brand/watermark.png, собирается скриптом
- * scripts/build-brand.mjs из public/logo.png: того самого файла, что стоит в
- * шапке, подвале, CRM и админке. Скрипт только обрезает прозрачные поля вокруг
- * знака — литеры, их цвет и пропорции не перерисовываются. Адрес сайта под
- * литерами не добавляется: это была бы правка утверждённого обозначения.
+ * Водяной знак на фотографиях объектов — обозначение N15 из заявки Роспатента
+ * № 2026837025 по центру кадра. Рисунок — public/brand/watermark.png, его
+ * собирает скрипт scripts/build-brand.mjs из официального изображения
+ * публикации заявки (docs/brand-source/2026837025.jpg): скрипт отделяет штрихи
+ * от белого фона и окрашивает их в фирменное золото, а литеры и пропорции не
+ * перерисовывает. Тот же знак стоит в шапке, подвале, CRM и админке. Адрес
+ * сайта под литерами не добавляется: это была бы правка обозначения.
  *
  * Знак накладывает сервер, а не браузер: sharp уже есть в образе (им Payload
  * готовит размеры фото), поэтому один и тот же знак получают все снимки
@@ -29,9 +30,9 @@ import { BRAND_WATERMARK, BRAND_WATERMARK_URL, BRAND_WATERMARK_VERSION } from '.
  * сменили рисунок или его пропорции — правьте один файл, а не код в двух местах.
  *
  * Формат исходника сохраняется: JPEG и WebP пережимаются на 92, PNG остаётся
- * без потерь. Читаемость на любом кадре держат два слоя под знаком: тёмный
- * кант по контуру (на светлых стенах и на золотистых кадрах знак без него
- * терялся) и мягкая тень вокруг него.
+ * без потерь. Знак ложится без тени, канта и рамки — заявка требует только
+ * золотые штрихи с умеренной прозрачностью. Читаемость на светлых и
+ * золотистых кадрах дают сам цвет и плотность штрихов, а не декоративные слои.
  */
 
 /** Ширина знака — доля короткой стороны кадра (24%) */
@@ -40,14 +41,18 @@ const MARK_WIDTH_RATIO = BRAND_WATERMARK.widthRatio
 const MARK_MIN_WIDTH = BRAND_WATERMARK.minWidth
 /** Непрозрачность знака: аккуратно, но читаемо */
 const MARK_OPACITY = BRAND_WATERMARK.opacity
-/** Тень под знаком: размытая копия контура, тоже полупрозрачная */
-const SHADOW_OPACITY = BRAND_WATERMARK.shadowOpacity
-/** Радиус размытия тени — доля ширины знака */
-const SHADOW_BLUR_RATIO = BRAND_WATERMARK.shadowBlurRatio
-/** Тёмный кант по контуру знака: на светлом кадре без него знак не виден */
-const OUTLINE_OPACITY = BRAND_WATERMARK.outlineOpacity
-/** Толщина канта (в обе стороны от контура) — доля ширины знака */
-const OUTLINE_WIDTH_RATIO = BRAND_WATERMARK.outlineWidthRatio
+/**
+ * Паспорт прежних центральных знаков (wm=2…5): они ложились с мягкой тенью и
+ * тёмным кантом. Нынешний знак кладётся без них, но чтобы опознать и снять
+ * прежний слой, нужны те же числа, какими он был положен.
+ */
+const LEGACY_CENTER_SHADOW_OPACITY = 0.26
+/** Радиус размытия тени прежнего знака — доля ширины знака */
+const LEGACY_CENTER_SHADOW_BLUR_RATIO = 0.035
+/** Непрозрачность канта прежнего знака */
+const LEGACY_CENTER_OUTLINE_OPACITY = 0.55
+/** Толщина канта прежнего знака — доля ширины знака */
+const LEGACY_CENTER_OUTLINE_WIDTH_RATIO = 0.006
 
 /**
  * Версия знака — попадает в поле wm коллекции media (см. Media.ts):
@@ -60,7 +65,9 @@ const OUTLINE_WIDTH_RATIO = BRAND_WATERMARK.outlineWidthRatio
  *   3 — тот же знак, но с адресом сайта вместо слова;
  *   4 — нарисованный латинский N15 с адресом — знак прошлой задачи, не
  *       утверждённый, поэтому заменяется;
- *   5 — утверждённое обозначение из public/logo.png — текущий;
+ *   5 — прежний стилизованный знак с засечками (лежал в public/logo.png до
+ *       10.12.2026) — заявка его не утверждает, поэтому заменяется;
+ *   6 — обозначение N15 из заявки Роспатента № 2026837025 — текущий;
  *  -1 — знак нужно переложить заново, см. WATERMARK_REDO.
  * По этому полю массовое обновление знака (см. src/app/api/watermark/route.ts)
  * понимает, какие фото ещё не размечены, и не накладывает знак дважды.
@@ -77,6 +84,10 @@ export const WATERMARK_VERSION = BRAND_WATERMARK_VERSION
  * WATERMARK_EARLIER — ещё более старый знак с подписью «НЕДВИЖИМОСТЬ».
  * WATERMARK_DRAWN — нарисованный латинский N15 прошлой задачи: он не является
  * утверждённым обозначением и тоже подлежит замене.
+ * WATERMARK_SERIF — прежний стилизованный знак с засечками (wm=5, файл
+ * public/logo.png до 10.12.2026): заявка № 2026837025 его не утверждает,
+ * поэтому все такие фото пересобираются из чистых кадров с нынешним
+ * обозначением.
  *
  * Версия растёт вместе со знаком: сменили рисунок — подняли номер в
  * src/lib/brand.json, и прежняя версия сама попала сюда. Отдельного поля «что
@@ -87,11 +98,14 @@ export const WATERMARK_PREVIOUS = 3
 export const WATERMARK_EARLIER = 2
 /** Нарисованный знак прошлой задачи (не утверждён) — тоже в очередь */
 export const WATERMARK_DRAWN = 4
+/** Прежний знак с засечками (не утверждён заявкой) — тоже в очередь */
+export const WATERMARK_SERIF = 5
 /** Все версии, которые ждут замены на утверждённый знак */
 export const WATERMARK_PREVIOUS_VERSIONS = [
   WATERMARK_EARLIER,
   WATERMARK_PREVIOUS,
   WATERMARK_DRAWN,
+  WATERMARK_SERIF,
 ] as const
 /**
  * «Переложить знак заново»: на фото наш знак уже есть, но в прежнем месте —
@@ -103,9 +117,9 @@ export const WATERMARK_PREVIOUS_VERSIONS = [
  * остался след прежней разметки (см. media-marking.ts). После разметки поле
  * становится обычным WATERMARK_VERSION.
  *
- * Минус, а не 4 и не версия: значение должно быть непохоже на версию знака —
- * по полю решают, размечено фото или нет, а «4» — уже текущая версия, и
- * пометка «переложить» слилась бы с «уже размечено».
+ * Минус, а не версия: значение должно быть непохоже на номер знака — по полю
+ * решают, размечено фото или нет, а «6» — уже текущая версия, и пометка
+ * «переложить» слилась бы с «уже размечено».
  * Работающее приложение такую пометку не трогает: и разметка фото, и сборка
  * размеров смотрят только на WATERMARK_VERSION.
  */
@@ -252,11 +266,12 @@ export async function markLayer(
 
 /**
  * Тёмный кант по контуру знака: чёрное кольцо вдоль края штрихов, наружу от
- * них. Без канта знак теряется на светлых кадрах — белых стенах, снегу, — а на
- * золотистых кадрах сливается с фоном совсем. Кольцо считается из альфы знака:
- * размытая альфа даёт у края половину, удвоение доводит её до единицы, а
- * умножение на (1 - альфа) убирает заливку внутри штрихов — кант остаётся
- * только снаружи, самого знака не пачкает.
+ * них. Нынешний знак кладётся без канта — заявка требует чистые штрихи без
+ * декоративных слоёв. Функция нужна только для опознания и снятия прежних
+ * знаков (wm=2…5): снять слой можно лишь тем же кантом, каким он был положен.
+ * Кольцо считается из альфы знака: размытая альфа даёт у края половину,
+ * удвоение доводит её до единицы, а умножение на (1 - альфа) убирает заливку
+ * внутри штрихов — кант остаётся только снаружи, самого знака не пачкает.
  */
 export async function outlineLayer(
   mark: Buffer,
@@ -346,29 +361,50 @@ function emptyLayer(width: number, height: number): MarkLayer {
 }
 
 /**
- * Слой знака по центру кадра. Паспорт тот же, что у нынешнего знака (MARK_*):
- * прежний знак по центру рисовался этими же числами, отличается только рисунок
- * подписи. Поэтому им описывают и прежний знак (рисунок watermark-v2.png), и
- * нынешний — чтобы понять, который из двух лежит на кадре (см. markRecognized).
+ * Слой знака по центру кадра. Ширина и непрозрачность общие для нынешнего и
+ * прежних знаков — по ним знак и опознаётся на кадре.
+ *
+ * effects = true — паспорт прежних центральных знаков (wm=2…5): они ложились с
+ * мягкой тенью и тёмным кантом. Эти слои нужны, чтобы снять прежний знак тем
+ * же слоем, каким он был положен.
+ * effects = false — нынешний знак: только золотые штрихи, без тени и канта.
+ * Таким он и накладывается (см. applyWatermark), и участвует в сравнении при
+ * опознании прежнего знака (rival в previousModels).
  */
-async function centerModel(mark: Buffer, width: number, height: number): Promise<MarkModel> {
+async function centerModel(
+  mark: Buffer,
+  width: number,
+  height: number,
+  effects = true,
+): Promise<MarkModel> {
   const short = Math.min(width, height)
   const markWidth = Math.max(MARK_MIN_WIDTH, Math.round(short * MARK_WIDTH_RATIO))
-  const [layer, shadow, outline] = await Promise.all([
-    markLayer(mark, markWidth, MARK_OPACITY),
-    markLayer(mark, markWidth, SHADOW_OPACITY, {
-      color: [0, 0, 0],
-      blur: Math.max(4, Math.round(markWidth * SHADOW_BLUR_RATIO)),
-    }),
-    outlineLayer(mark, markWidth, OUTLINE_OPACITY, Math.max(1, Math.round(markWidth * OUTLINE_WIDTH_RATIO))),
-  ])
-  return {
-    layer,
-    shadow,
-    outline,
+  const layer = await markLayer(mark, markWidth, MARK_OPACITY)
+  const placement = {
     left: Math.max(0, Math.round((width - layer.width) / 2)),
     top: Math.max(0, Math.round((height - layer.height) / 2)),
   }
+  if (!effects) {
+    return {
+      layer,
+      shadow: emptyLayer(layer.width, layer.height),
+      outline: emptyLayer(layer.width, layer.height),
+      ...placement,
+    }
+  }
+  const [shadow, outline] = await Promise.all([
+    markLayer(mark, markWidth, LEGACY_CENTER_SHADOW_OPACITY, {
+      color: [0, 0, 0],
+      blur: Math.max(4, Math.round(markWidth * LEGACY_CENTER_SHADOW_BLUR_RATIO)),
+    }),
+    outlineLayer(
+      mark,
+      markWidth,
+      LEGACY_CENTER_OUTLINE_OPACITY,
+      Math.max(1, Math.round(markWidth * LEGACY_CENTER_OUTLINE_WIDTH_RATIO)),
+    ),
+  ])
+  return { layer, shadow, outline, ...placement }
 }
 
 /** Слой прежнего углового знака — паспорт версии до 24.09.2026 (OLD_CORNER_*) */
@@ -492,8 +528,11 @@ function removeMarkLayer(photo: RawPhoto, model: MarkModel): Buffer {
 /**
  * Место прежнего знака на кадре и — если место спорное — нынешний знак на том
  * же месте для сравнения. Спорно только центральное место: нынешний знак лежит
- * там же и нарисован почти так же. В правом нижнем углу нынешнего знака не
- * бывает (он там был у знака до 24.09.2026), сравнивать не с чем.
+ * там же. В правом нижнем углу нынешнего знака не бывает (он там был у знака до
+ * 24.09.2026), сравнивать не с чем.
+ *
+ * Нынешний знак описывается без тени и канта (effects = false): именно так он
+ * лежит на фото с версии 6. Прежний слой — с тенью и кантом, какими его клали.
  */
 type MarkPlacement = { model: MarkModel; rival?: MarkModel }
 
@@ -502,7 +541,7 @@ async function previousModels(mark: Buffer, width: number, height: number): Prom
   return [
     {
       model: await centerModel(mark, width, height),
-      rival: now ? await centerModel(now, width, height) : undefined,
+      rival: now ? await centerModel(now, width, height, false) : undefined,
     },
     { model: await previousCornerModel(mark, width, height) },
   ]
@@ -638,14 +677,9 @@ export async function applyWatermark(
     const short = Math.min(width, height)
     const markWidth = Math.max(MARK_MIN_WIDTH, Math.round(short * MARK_WIDTH_RATIO))
 
-    const [layer, shadow, outline] = await Promise.all([
-      markLayer(mark, markWidth, MARK_OPACITY),
-      markLayer(mark, markWidth, SHADOW_OPACITY, {
-        color: [0, 0, 0],
-        blur: Math.max(4, Math.round(markWidth * SHADOW_BLUR_RATIO)),
-      }),
-      outlineLayer(mark, markWidth, OUTLINE_OPACITY, Math.max(1, Math.round(markWidth * OUTLINE_WIDTH_RATIO))),
-    ])
+    // Только золотые штрихи: без тени, канта и рамки — как в заявке. Цвет и
+    // непрозрачность уже заложены в файл знака и слой markLayer.
+    const layer = await markLayer(mark, markWidth, MARK_OPACITY)
 
     // Центр кадра: плитки каталога обрезают края снимка (object-cover), и знак
     // в углу с них пропадал целиком
@@ -676,14 +710,7 @@ export async function applyWatermark(
       }
     }
 
-    const data = await encode(
-      base.composite([
-        { ...raw(shadow), left, top },
-        { ...raw(outline), left, top },
-        { ...raw(layer), left, top },
-      ]),
-      format,
-    )
+    const data = await encode(base.composite([{ ...raw(layer), left, top }]), format)
 
     // MIME возвращаем по формату, который реально записали: если браузер не
     // прислал тип и формат определён по расширению, пустой mimetype сломал бы

@@ -13,7 +13,7 @@
  * Запуск: node scripts/build-brand-samples.mjs
  */
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -81,4 +81,30 @@ await sharp({
   .toFile(path.join(OUT, '00-overview.jpg'))
 
 console.log(`build-brand-samples: 00-overview.jpg — ${sheetWidth}×${sheetHeight}`)
-console.log(`build-brand-samples: знак ${BRAND.name} (версия ${BRAND.watermark.version}) из утверждённого public/logo.png`)
+
+// Знак в цветах интерфейса: слева — на глубоком зелёном с осветлением, как
+// фильтр шапки и подвала; справа — на тёплом светлом фоне страницы. Показывает
+// не наложение на фото, а сам файл public/brand/logo.png в двух темах.
+const UI = { width: 900, height: 360, logoWidth: 300, green: '#1E4032', light: '#F6F2E9' }
+const logoFile = path.join(ROOT, 'public', ...BRAND.logo.url.split('/').filter(Boolean))
+const uiLogo = await sharp(readFileSync(logoFile)).resize({ width: UI.logoWidth }).toBuffer()
+const uiMeta = await sharp(uiLogo).metadata()
+const uiLight = await sharp(uiLogo).linear(1.32, 0).toBuffer()
+const uiTop = Math.round((UI.height - uiMeta.height) / 2)
+const uiBackdrop = Buffer.from(
+  `<svg width="${UI.width}" height="${UI.height}" xmlns="http://www.w3.org/2000/svg">` +
+    `<rect width="${UI.width / 2}" height="${UI.height}" fill="${UI.green}"/>` +
+    `<rect x="${UI.width / 2}" width="${UI.width / 2}" height="${UI.height}" fill="${UI.light}"/>` +
+    '</svg>',
+)
+await sharp(uiBackdrop)
+  .composite([
+    { input: uiLight, left: Math.round((UI.width / 2 - uiMeta.width) / 2), top: uiTop },
+    { input: uiLogo, left: Math.round(UI.width / 2 + (UI.width / 2 - uiMeta.width) / 2), top: uiTop },
+  ])
+  .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+  .toFile(path.join(OUT, '04-logo-ui.jpg'))
+console.log(`build-brand-samples: 04-logo-ui.jpg — ${UI.width}×${UI.height}`)
+console.log(
+  `build-brand-samples: знак ${BRAND.name} (версия ${BRAND.watermark.version}) из заявки Роспатента № 2026837025`,
+)

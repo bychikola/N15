@@ -603,7 +603,7 @@ export const mediaFocalChange: CollectionBeforeChangeHook = ({ data, originalDoc
   if (operation !== 'update' || !data || !originalDoc) return data
   const current = data as Record<string, unknown>
   if (current.wm === WATERMARK_AVATAR) return data
-  // Служебные обновления (например, очередь ставит wm=5) приходят без полей
+  // Служебные обновления (например, очередь ставит wm=6) приходят без полей
   // фокуса. Сравнивать их с документом нельзя: отсутствие поля — не смена
   // фокуса, иначе хук сбросил бы версию знака и очередь зациклилась.
   const focalTouched = 'focalX' in current || 'focalY' in current

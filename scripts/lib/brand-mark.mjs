@@ -3,6 +3,11 @@
  * у серверной разметки (src/lib/watermark.ts). Нужен скриптам, которые не
  * могут импортировать TypeScript: сборке образцов и проверке знака.
  *
+ * Эталон — обозначение из заявки Роспатента № 2026837025. Файл знака собирает
+ * `npm run brand:build` из официального изображения заявки; здесь он только
+ * масштабируется и ложится по центру. Ни тени, ни канта, ни рамки: заявка
+ * требует чистые золотые штрихи с умеренной прозрачностью.
+ *
  * Все параметры берутся из src/lib/brand.json, файл знака — из public/brand.
  * Если меняется рисунок или пропорции, правьте brand.json и пересоберите знак
  * командой `npm run brand:build`; этот модуль подхватит значения сам.
@@ -47,28 +52,10 @@ async function markLayer(mark, width, opacity, options = {}) {
   return { data: out, width: info.width, height: info.height }
 }
 
-/** Тёмный кант по контуру: считается из альфы, как в src/lib/watermark.ts */
-async function outlineLayer(mark, width, opacity, blur) {
-  const base = await markLayer(mark, width, 1)
-  const alpha = await sharp(base.data, {
-    raw: { width: base.width, height: base.height, channels: 4 },
-  })
-    .extractChannel('alpha')
-    .blur(blur)
-    .raw()
-    .toBuffer()
-  const out = Buffer.alloc(base.data.length)
-  for (let i = 0; i < base.width * base.height; i++) {
-    const a = base.data[i * 4 + 3] / 255
-    const ring = Math.min(1, (alpha[i] / 255) * 2.5) * (1 - a)
-    out[i * 4 + 3] = Math.round(ring * opacity * 255)
-  }
-  return { data: out, width: base.width, height: base.height }
-}
-
 /**
  * Наложить знак по центру кадра. Возвращает JPEG 92 в 4:4:4 — как серверная
- * разметка пережимает JPEG; для образцов этого достаточно.
+ * разметка пережимает JPEG; для образцов этого достаточно. Слоёв только один:
+ * золотые штрихи, без тени и канта (требование заявки).
  */
 export async function applyBrandMark(input, { quality = 92 } = {}) {
   const meta = await sharp(input).metadata()
@@ -78,26 +65,13 @@ export async function applyBrandMark(input, { quality = 92 } = {}) {
   const short = Math.min(width, height)
   const markWidth = Math.max(W.minWidth, Math.round(short * W.widthRatio))
 
-  const [layer, shadow, outline] = await Promise.all([
-    markLayer(MARK, markWidth, W.opacity),
-    markLayer(MARK, markWidth, W.shadowOpacity, {
-      color: [0, 0, 0],
-      blur: Math.max(4, Math.round(markWidth * W.shadowBlurRatio)),
-    }),
-    outlineLayer(MARK, markWidth, W.outlineOpacity, Math.max(1, Math.round(markWidth * W.outlineWidthRatio))),
-  ])
-
+  const layer = await markLayer(MARK, markWidth, W.opacity)
   const left = Math.max(0, Math.round((width - layer.width) / 2))
   const top = Math.max(0, Math.round((height - layer.height) / 2))
-  const raw = (l) => ({ input: l.data, raw: { width: l.width, height: l.height, channels: 4 } })
 
   return sharp(input)
     .rotate()
-    .composite([
-      { ...raw(shadow), left, top },
-      { ...raw(outline), left, top },
-      { ...raw(layer), left, top },
-    ])
+    .composite([{ input: layer.data, raw: { width: layer.width, height: layer.height, channels: 4 }, left, top }])
     .jpeg({ quality, chromaSubsampling: '4:4:4' })
     .toBuffer()
 }

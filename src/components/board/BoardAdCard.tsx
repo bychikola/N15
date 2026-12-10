@@ -110,7 +110,9 @@ export const BoardAdCard: FC<BoardAdCardProps> = ({ ad, lang, t }) => {
         {ad.address && <p className="object-card__addr text-xs text-[var(--n15-muted)] mb-1.5">{ad.address}</p>}
         {meta && <p className="object-card__meta text-[10px] tracking-[0.18em] uppercase text-[var(--n15-muted)] mb-2">{meta}</p>}
         <div className="object-card__agent flex items-center gap-2 mt-auto pt-2">
-          <span className="object-card__avatar w-7 h-7 rounded-full bg-[var(--n15-charcoal)] border border-[var(--n15-gold)]/20 flex items-center justify-center text-[10px] font-[family-name:var(--font-display)] text-[var(--n15-gold)]">
+          {/* Знак агентства — без засечек, как в заявке; инициалы автора
+              остаются прежним фирменным шрифтом */}
+          <span className={`object-card__avatar w-7 h-7 rounded-full bg-[var(--n15-charcoal)] border border-[var(--n15-gold)]/20 flex items-center justify-center text-[10px] text-[var(--n15-gold)] ${isAgency ? 'font-[family-name:var(--font-body)] tracking-[0.04em]' : 'font-[family-name:var(--font-display)]'}`}>
             {isAgency ? 'N15' : (ad.authorName || '—').trim().split(' ').map((n) => n[0]).join('').slice(0, 2)}
           </span>
           <span className="object-card__agent-name text-xs text-[var(--n15-muted)]">
