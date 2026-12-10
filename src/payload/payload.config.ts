@@ -85,6 +85,9 @@ import { Reviews } from './collections/Reviews'
 // instagram-service.ts)
 import { InstagramAccounts } from './collections/InstagramAccounts'
 import { InstagramMirrors } from './collections/InstagramMirrors'
+// «Мониторинг доступности»: журнал сбоев главной, каталога, карточек, API и
+// SSL с временем восстановления (см. src/lib/availability-service.ts)
+import { MonitoringIncidents } from './collections/MonitoringIncidents'
 import { seedInterregional } from '@/lib/interregional-service'
 // Перевод старых объектов на человекочитаемые публичные адреса
 // (см. src/lib/object-slug-backfill.ts)
@@ -108,6 +111,9 @@ import { InstagramSettings } from './globals/InstagramSettings'
 // заданы (см. src/lib/object-sources.ts, object-source-service.ts). Забор пока
 // не реализован, объекты не загружаются
 import { ObjectSourceSettings } from './globals/ObjectSourceSettings'
+// Выключатель мониторинга, получатель уведомлений и отчёт последней проверки
+// (см. src/lib/availability-service.ts)
+import { MonitoringSettings } from './globals/MonitoringSettings'
 // Форматы и предел размера фото — общие для браузера и сервера
 // (см. src/lib/photo-rules.ts)
 import { PHOTO_FORMATS_LABEL, PHOTO_MAX_BYTES, PHOTO_MAX_LABEL } from '@/lib/photo-rules'
@@ -154,8 +160,8 @@ export default buildConfig({
     abortOnLimit: true,
     responseOnLimit: `Файл больше ${PHOTO_MAX_LABEL} — допустимы ${PHOTO_FORMATS_LABEL} до ${PHOTO_MAX_LABEL}`,
   },
-  collections: [Users, Media, Objects, Agents, Applications, Tasks, Messages, Blog, News, NewsReviews, Pages, Customers, Emails, MailAttachments, AgentTasks, MarketListings, LegalDocuments, LegalReports, Advertisers, Advertisements, AdvertisingRequests, AdvertisingMaterials, BoardAds, BoardMaterials, Regions, Settlements, SiteVisits, Visitors, VisitorEvents, AnalyticsAccess, OwnerApplications, OwnerMaterials, OwnerManageLinks, SourceObjects, Developers, Complexes, ComplexDocuments, Reviews, InstagramAccounts, InstagramMirrors],
-  globals: [SiteSettings, MailSettings, AgentSettings, NewsSettings, PlatformSettings, InstagramSettings, ObjectSourceSettings],
+  collections: [Users, Media, Objects, Agents, Applications, Tasks, Messages, Blog, News, NewsReviews, Pages, Customers, Emails, MailAttachments, AgentTasks, MarketListings, LegalDocuments, LegalReports, Advertisers, Advertisements, AdvertisingRequests, AdvertisingMaterials, BoardAds, BoardMaterials, Regions, Settlements, SiteVisits, Visitors, VisitorEvents, AnalyticsAccess, OwnerApplications, OwnerMaterials, OwnerManageLinks, SourceObjects, Developers, Complexes, ComplexDocuments, Reviews, InstagramAccounts, InstagramMirrors, MonitoringIncidents],
+  globals: [SiteSettings, MailSettings, AgentSettings, NewsSettings, PlatformSettings, InstagramSettings, ObjectSourceSettings, MonitoringSettings],
   editor: lexicalEditor(),
   i18n: {
     // Интерфейс админки — только на русском (без переключателя языков)

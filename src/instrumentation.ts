@@ -117,4 +117,32 @@ export async function register() {
   // проверками площадок и новостей; дальше — по расписанию.
   setTimeout(() => void instagramRun(), 150_000)
   setInterval(() => void instagramRun(), INSTAGRAM_SYNC_INTERVAL_MINUTES * 60_000)
+
+  // --- «Мониторинг доступности» (см. src/lib/availability-service.ts) --------
+  // Каждые 5 минут проверяем публичные главную, каталог, карточку объекта,
+  // API и SSL-сертификат. Первая ошибка открывает сбой в журнале, вторая
+  // подряд отправляет уведомление администратору в Telegram; успешная
+  // проверка закрывает сбой и записывает время восстановления.
+  const { AVAILABILITY_INTERVAL_MINUTES } = await import('@/lib/availability')
+  const availabilityRun = async () => {
+    try {
+      const { getPayload } = await import('payload')
+      const config = (await import('@payload-config')).default
+      const { runAvailabilityCheck } = await import('@/lib/availability-service')
+      const payload = await getPayload({ config })
+      const result = await runAvailabilityCheck(payload)
+      if (result.disabled) return
+      if (result.failures > 0) {
+        console.error(
+          `[availability] сбоев — ${result.failures}, открыто — ${result.opened}, уведомлений — ${result.notified}: ${result.lines.join('; ')}`,
+        )
+      }
+    } catch (e) {
+      console.error('[availability] проверка не удалась:', e)
+    }
+  }
+
+  // Первый проход — вскоре после старта; дальше строго каждые 5 минут
+  setTimeout(() => void availabilityRun(), 45_000)
+  setInterval(() => void availabilityRun(), AVAILABILITY_INTERVAL_MINUTES * 60_000)
 }
